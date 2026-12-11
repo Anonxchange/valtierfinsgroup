@@ -1,0 +1,6 @@
+{
+  "name": "Valtier Financial Group",
+  "description": "Member-focused personal and business digital banking with high-yield savings, competitive loans, credit cards, and interactive financial planning.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
