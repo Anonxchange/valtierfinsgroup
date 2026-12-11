@@ -303,6 +303,39 @@ export async function signInAdminWithSupabase(
   return { error: null, adminEmail: result.email || email };
 }
 
+function formatAuthError(message: string): string {
+  const lower = message.toLowerCase();
+  if (lower.includes('rate limit') || lower.includes('too many requests')) {
+    return 'Supabase built-in email limit (2 emails/hour) was reached. In Supabase Dashboard -> Authentication -> Providers -> Email, disable "Confirm email" (or add SUPABASE_SERVICE_ROLE_KEY in Vercel / connect Custom SMTP) to sign up immediately.';
+  }
+  return message;
+}
+
+async function tryServerRegistration(payload: {
+  email: string;
+  password: string;
+  firstName: string;
+  lastName: string;
+  username: string;
+  requestedAdminBootstrap?: boolean;
+}): Promise<'created' | 'unavailable' | string> {
+  try {
+    const resp = await fetch('/api/auth/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    if (resp.status === 201) return 'created';
+    if (resp.status === 404 || resp.status === 405 || resp.status === 501) {
+      return 'unavailable';
+    }
+    const body = (await resp.json().catch(() => null)) as { error?: string } | null;
+    return body?.error || 'Unable to register account.';
+  } catch {
+    return 'unavailable';
+  }
+}
+
 export async function bootstrapFirstAdminWithSupabase(payload: {
   fullName: string;
   email: string;
@@ -313,30 +346,53 @@ export async function bootstrapFirstAdminWithSupabase(payload: {
   const parts = payload.fullName.trim().split(/\s+/);
   const firstName = parts[0] || 'Valtier';
   const lastName = parts.slice(1).join(' ') || 'Admin';
-  const username = payload.email
-    .split('@')[0]
-    .toLowerCase()
-    .replace(/[^a-z0-9_]/g, '');
+  const username =
+    payload.email
+      .split('@')[0]
+      .toLowerCase()
+      .replace(/[^a-z0-9_]/g, '') || 'valtier_admin';
 
-  const { data, error } = await supabase.auth.signUp({
+  // Prefer server-side Admin API creation (email_confirm: true) so it never hits Supabase's 2-email/hr limit
+  const serverResult = await tryServerRegistration({
     email: payload.email,
     password: payload.password,
-    options: {
-      data: {
-        first_name: firstName,
-        last_name: lastName,
-        username: username || 'valtier_admin',
-        requested_admin_bootstrap: true,
-      },
-    },
+    firstName,
+    lastName,
+    username,
+    requestedAdminBootstrap: true,
   });
 
-  if (error) {
-    return { error: error.message, requiresEmailConfirmation: false };
-  }
+  if (serverResult === 'created') {
+    const { error: loginErr } = await supabase.auth.signInWithPassword({
+      email: payload.email,
+      password: payload.password,
+    });
+    if (loginErr) {
+      return { error: formatAuthError(loginErr.message), requiresEmailConfirmation: false };
+    }
+  } else if (serverResult !== 'unavailable') {
+    return { error: serverResult, requiresEmailConfirmation: false };
+  } else {
+    const { data, error } = await supabase.auth.signUp({
+      email: payload.email,
+      password: payload.password,
+      options: {
+        data: {
+          first_name: firstName,
+          last_name: lastName,
+          username,
+          requested_admin_bootstrap: true,
+        },
+      },
+    });
 
-  if (!data.session) {
-    return { error: null, requiresEmailConfirmation: true };
+    if (error) {
+      return { error: formatAuthError(error.message), requiresEmailConfirmation: false };
+    }
+
+    if (!data.session) {
+      return { error: null, requiresEmailConfirmation: true };
+    }
   }
 
   // Ensure promotion if trigger did not already promote, then verify admin access
@@ -369,6 +425,31 @@ export async function signUpWithSupabase(payload: {
   password: string;
 }): Promise<{ error: string | null; requiresEmailConfirmation: boolean }> {
   if (!supabase) return { error: null, requiresEmailConfirmation: false };
+
+  // Prefer server-side Admin API creation (email_confirm: true) when available on Vercel
+  const serverResult = await tryServerRegistration({
+    email: payload.email,
+    password: payload.password,
+    firstName: payload.firstName,
+    lastName: payload.lastName,
+    username: payload.username,
+  });
+
+  if (serverResult === 'created') {
+    const { error: loginErr } = await supabase.auth.signInWithPassword({
+      email: payload.email,
+      password: payload.password,
+    });
+    if (loginErr) {
+      return { error: formatAuthError(loginErr.message), requiresEmailConfirmation: false };
+    }
+    return { error: null, requiresEmailConfirmation: false };
+  }
+
+  if (serverResult !== 'unavailable') {
+    return { error: serverResult, requiresEmailConfirmation: false };
+  }
+
   const { data, error } = await supabase.auth.signUp({
     email: payload.email,
     password: payload.password,
@@ -381,7 +462,7 @@ export async function signUpWithSupabase(payload: {
     },
   });
   if (error) {
-    return { error: error.message, requiresEmailConfirmation: false };
+    return { error: formatAuthError(error.message), requiresEmailConfirmation: false };
   }
   return {
     error: null,
@@ -396,7 +477,7 @@ export async function resetPasswordWithSupabase(
   const { error } = await supabase.auth.resetPasswordForEmail(email, {
     redirectTo: `${window.location.origin}/#/login`,
   });
-  return { error: error ? error.message : null };
+  return { error: error ? formatAuthError(error.message) : null };
 }
 
 export async function updateMemberPasswordWithSupabase(
