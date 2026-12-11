@@ -147,6 +147,18 @@ export function LoginPage({
               Sign up
             </a>
           </p>
+          <div className="mt-4 pt-4 border-t border-border text-center">
+            <a
+              href="#/admin"
+              onClick={(e) => {
+                e.preventDefault();
+                onNavigate('admin');
+              }}
+              className="text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
+            >
+              Open Admin Control Center
+            </a>
+          </div>
         </div>
       </main>
 

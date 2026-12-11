@@ -10,15 +10,19 @@ import { LoansPage } from './pages/LoansPage';
 import { LoginPage } from './pages/LoginPage';
 import { PersonalBankingPage } from './pages/PersonalBankingPage';
 import { SignupPage, SignupPayload } from './pages/SignupPage';
+import { AdminPanel } from './admin/AdminPanel';
 import { BankingPortal } from './portal/BankingPortal';
 import {
   BankingPortalState,
+  MemberRecord,
+  PlatformState,
   formatNow,
-  loadPortalState,
-  savePortalState,
+  loadPlatformState,
+  savePlatformState,
 } from './types/banking';
 import {
   getPageFromLocation,
+  isAdminPage,
   isAuthPage,
   isPortalPage,
   PAGE_HASH,
@@ -38,17 +42,43 @@ export default function App() {
   const [language, setLanguage] = useState<string>('en');
   const [notice, setNotice] = useState<string | null>(null);
   const [legalModal, setLegalModal] = useState<'privacy' | 'terms' | null>(null);
-  const [portalState, setPortalState] = useState<BankingPortalState>(() => loadPortalState());
+  const [platformState, setPlatformState] = useState<PlatformState>(() => loadPlatformState());
 
-  const updatePortalState = useCallback(
-    (updater: (prev: BankingPortalState) => BankingPortalState) => {
-      setPortalState((prev) => {
+  const activeMember: MemberRecord =
+    platformState.members.find((m) => m.id === platformState.activeMemberId) ??
+    platformState.members[0];
+
+  const updatePlatformState = useCallback(
+    (updater: (prev: PlatformState) => PlatformState) => {
+      setPlatformState((prev) => {
         const next = updater(prev);
-        savePortalState(next);
+        savePlatformState(next);
         return next;
       });
     },
     []
+  );
+
+  const updatePortalState = useCallback(
+    (updater: (prev: BankingPortalState) => BankingPortalState) => {
+      updatePlatformState((prev) => {
+        const targetId = prev.members.some((m) => m.id === prev.activeMemberId)
+          ? prev.activeMemberId
+          : prev.members[0].id;
+        return {
+          ...prev,
+          members: prev.members.map((m) => {
+            if (m.id !== targetId) return m;
+            const nextPortal = updater(m);
+            return {
+              ...m,
+              ...nextPortal,
+            };
+          }),
+        };
+      });
+    },
+    [updatePlatformState]
   );
 
   const navigateTo = useCallback((next: PageId) => {
@@ -74,6 +104,10 @@ export default function App() {
       }
       if (normalized.includes('grants')) {
         navigateTo('grants');
+        return;
+      }
+      if (normalized.includes('admin')) {
+        navigateTo('admin');
         return;
       }
       if (normalized.includes('login')) {
@@ -103,36 +137,107 @@ export default function App() {
 
   const handleLoginSuccess = useCallback(
     (email: string) => {
-      updatePortalState((prev) => ({
-        ...prev,
-        isAuthenticated: true,
-        profile: {
-          ...prev.profile,
-          email: email || prev.profile.email,
-        },
-      }));
+      const normalizedEmail = email.trim().toLowerCase();
+      updatePlatformState((prev) => {
+        const existing = prev.members.find(
+          (m) => m.profile.email.toLowerCase() === normalizedEmail
+        );
+        if (existing) {
+          return {
+            ...prev,
+            activeMemberId: existing.id,
+            members: prev.members.map((m) =>
+              m.id === existing.id ? { ...m, isAuthenticated: true } : m
+            ),
+          };
+        }
+        const targetId = prev.activeMemberId || prev.members[0].id;
+        return {
+          ...prev,
+          members: prev.members.map((m) =>
+            m.id === targetId
+              ? {
+                  ...m,
+                  isAuthenticated: true,
+                  profile: {
+                    ...m.profile,
+                    email: email || m.profile.email,
+                  },
+                }
+              : m
+          ),
+        };
+      });
       navigateTo('dashboard');
       setNotice('Signed in to Valtier Digital Banking.');
     },
-    [navigateTo, updatePortalState]
+    [navigateTo, updatePlatformState]
   );
 
   const handleSignupSuccess = useCallback(
     (payload: SignupPayload) => {
       const now = formatNow();
       const fullName = `${payload.firstName} ${payload.lastName}`.trim();
-      updatePortalState((prev) => ({
-        ...prev,
+      const id = `mem-${Date.now()}`;
+      const suffix = Math.floor(100000 + Math.random() * 900000).toString();
+      const accNum1 = `1000${suffix}`;
+      const accNum2 = `1001${suffix}`;
+      const todayIso = new Date().toISOString().slice(0, 10);
+
+      const newMember: MemberRecord = {
+        id,
+        memberStatus: 'Active',
+        createdAt: todayIso,
         isAuthenticated: true,
+        dailyLimit: 500000,
+        primaryAccountId: `${id}-a1`,
         profile: {
-          ...prev.profile,
           firstName: payload.firstName,
           lastName: payload.lastName,
           fullName,
           username: payload.username,
           email: payload.email,
+          phone: '',
+          addressLine1: '1 Sample Street',
+          addressLine2: '',
+          city: 'New York',
+          state: 'NY',
+          zipCode: '10170',
+          country: 'United States',
+          dateOfBirth: '1990-01-01',
+          clientNumber: `C-${suffix}`,
+          transferPin: '1234',
         },
-        cards: prev.cards.map((c) => ({ ...c, holderName: fullName })),
+        accounts: [
+          {
+            id: `${id}-a1`,
+            name: 'Savings',
+            type: 'Savings',
+            accountNumber: accNum1,
+            maskedNumber: `**** ${accNum1.slice(-4)}`,
+            routingNumber: '251480576',
+            iban: `US89 VALT 2514 8057 60${suffix}`,
+            swift: 'VALTUS33',
+            balance: 0,
+            status: 'Active',
+            openedAt: todayIso,
+          },
+          {
+            id: `${id}-a2`,
+            name: 'Checking',
+            type: 'Checking',
+            accountNumber: accNum2,
+            maskedNumber: `**** ${accNum2.slice(-4)}`,
+            routingNumber: '251480576',
+            iban: `US89 VALT 2514 8057 61${suffix}`,
+            swift: 'VALTUS33',
+            balance: 0,
+            status: 'Active',
+            openedAt: todayIso,
+          },
+        ],
+        transactions: [],
+        cards: [],
         notifications: [
           {
             id: `n-welcome-${Date.now()}`,
@@ -141,13 +246,25 @@ export default function App() {
             date: now.locale,
             read: false,
           },
-          ...prev.notifications,
         ],
+        tickets: [],
+        kyc: {
+          status: 'Pending Review',
+          approvedDate: '',
+          ssn: '',
+          frontFileName: '',
+          backFileName: '',
+        },
+      };
+
+      updatePlatformState((prev) => ({
+        members: [newMember, ...prev.members],
+        activeMemberId: newMember.id,
       }));
       navigateTo('dashboard');
       setNotice(`Welcome, ${fullName}! Your Valtier account is active.`);
     },
-    [navigateTo, updatePortalState]
+    [navigateTo, updatePlatformState]
   );
 
   const handleLogout = useCallback(() => {
@@ -190,6 +307,7 @@ export default function App() {
 
   const toggleTheme = useCallback(() => setIsDark((prev) => !prev), []);
 
+  const showAdmin = isAdminPage(page);
   const showPortal = isPortalPage(page);
   const showAuth = isAuthPage(page);
 
@@ -199,10 +317,19 @@ export default function App() {
         page === 'home' ? '' : ' min-h-screen'
       }`}
     >
-      {showPortal ? (
+      {showAdmin ? (
+        <AdminPanel
+          platform={platformState}
+          onChangePlatform={updatePlatformState}
+          isDark={isDark}
+          onToggleTheme={toggleTheme}
+          onNavigate={navigateTo}
+          onToast={setNotice}
+        />
+      ) : showPortal ? (
         <BankingPortal
           activePage={page}
-          state={portalState}
+          state={activeMember}
           onChangeState={updatePortalState}
           isDark={isDark}
           language={language}
@@ -215,7 +342,7 @@ export default function App() {
       ) : showAuth ? (
         page === 'login' ? (
           <LoginPage
-            defaultEmail={portalState.profile.email}
+            defaultEmail={activeMember.profile.email}
             isDark={isDark}
             onToggleTheme={toggleTheme}
             onNavigate={navigateTo}

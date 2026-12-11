@@ -1,0 +1,1950 @@
+import { FormEvent, useState } from 'react';
+import {
+  ArrowDownLeft,
+  ArrowUpRight,
+  Bell,
+  CheckCircle,
+  Clock,
+  DollarSign,
+  Edit,
+  Eye,
+  Lock,
+  MessageSquare,
+  Plus,
+  Send,
+  ShieldCheck,
+  Trash2,
+  Unlock,
+  X,
+  XCircle,
+} from 'lucide-react';
+import {
+  BankAccount,
+  KycInfo,
+  MemberRecord,
+  SupportTicket,
+  TransactionStatus,
+  TransactionType,
+  VirtualCard,
+  formatCurrency,
+} from '../types/banking';
+
+export interface BalanceAdjustRequest {
+  memberId: string;
+  accountId: string;
+  mode: 'credit' | 'debit' | 'set';
+  amount: number;
+  description: string;
+  recordTransaction: boolean;
+  notifyMember: boolean;
+}
+
+export interface AdminActions {
+  onOpenBalanceModal: (memberId: string, accountId?: string) => void;
+  onAddAccount: (
+    memberId: string,
+    payload: {
+      name: string;
+      type: BankAccount['type'];
+      balance: number;
+    }
+  ) => void;
+  onToggleAccountFreeze: (memberId: string, accountId: string) => void;
+  onSetPrimaryAccount: (memberId: string, accountId: string) => void;
+  onDeleteAccount: (memberId: string, accountId: string) => void;
+  onUpdateTransactionStatus: (
+    memberId: string,
+    txId: string,
+    status: TransactionStatus
+  ) => void;
+  onCreateTransaction: (
+    memberId: string,
+    payload: {
+      accountId: string;
+      type: TransactionType;
+      direction: 'credit' | 'debit';
+      amount: number;
+      status: TransactionStatus;
+      category: string;
+      description: string;
+      bankName?: string;
+      counterparty?: string;
+    }
+  ) => void;
+  onDeleteTransaction: (memberId: string, txId: string) => void;
+  onIssueCard: (
+    memberId: string,
+    payload: {
+      accountId: string;
+      network: VirtualCard['network'];
+      label: string;
+      dailyLimit: number;
+      status: VirtualCard['status'];
+    }
+  ) => void;
+  onUpdateCard: (
+    memberId: string,
+    cardId: string,
+    updates: Partial<VirtualCard>
+  ) => void;
+  onDeleteCard: (memberId: string, cardId: string) => void;
+  onUpdateKyc: (memberId: string, updates: Partial<KycInfo>) => void;
+  onSendNotification: (payload: {
+    targetMemberId: string | 'ALL';
+    title: string;
+    message: string;
+  }) => void;
+  onDeleteNotification: (memberId: string, notifId: string) => void;
+  onReplyTicket: (
+    memberId: string,
+    ticketId: string,
+    status: SupportTicket['status'],
+    reply: string
+  ) => void;
+  onDeleteTicket: (memberId: string, ticketId: string) => void;
+  onImpersonateMember: (memberId: string) => void;
+}
+
+const INPUT_CLS =
+  'flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2';
+
+const SELECT_CLS =
+  'flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2';
+
+/* -------------------------------------------------------------------------- */
+/* 1. ACCOUNTS & BALANCES TAB                                                 */
+/* -------------------------------------------------------------------------- */
+export function AdminAccountsTab({
+  members,
+  actions,
+}: {
+  members: MemberRecord[];
+  actions: AdminActions;
+}) {
+  const [memberFilter, setMemberFilter] = useState<string>('ALL');
+  const [statusFilter, setStatusFilter] = useState<string>('ALL');
+  const [showAddModal, setShowAddModal] = useState(false);
+
+  const [newMemberId, setNewMemberId] = useState(members[0]?.id ?? '');
+  const [newType, setNewType] = useState<BankAccount['type']>('Savings');
+  const [newName, setNewName] = useState('');
+  const [newBalance, setNewBalance] = useState('5000');
+
+  const rows = members.flatMap((m) =>
+    m.accounts.map((acc) => ({
+      member: m,
+      account: acc,
+      isPrimary: m.primaryAccountId === acc.id,
+    }))
+  );
+
+  const filtered = rows.filter((r) => {
+    if (memberFilter !== 'ALL' && r.member.id !== memberFilter) return false;
+    if (statusFilter !== 'ALL' && r.account.status !== statusFilter) return false;
+    return true;
+  });
+
+  const totalAssets = filtered.reduce((sum, r) => sum + r.account.balance, 0);
+
+  const handleAddSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    const targetId = newMemberId || members[0]?.id;
+    if (!targetId) return;
+    const numeric = Number(newBalance);
+    actions.onAddAccount(targetId, {
+      type: newType,
+      name: newName.trim() || newType,
+      balance: Number.isFinite(numeric) && numeric >= 0 ? numeric : 0,
+    });
+    setNewName('');
+    setNewBalance('5000');
+    setShowAddModal(false);
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 className="text-2xl font-bold">Accounts &amp; Balances</h2>
+          <p className="text-sm text-gray-600 dark:text-gray-400">
+            Manage all member bank accounts, credit or deduct funds, freeze accounts, or open new ones.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            setNewMemberId(members[0]?.id ?? '');
+            setShowAddModal(true);
+          }}
+          className="inline-flex items-center justify-center gap-2 rounded-md text-sm font-medium bg-blue-600 hover:bg-blue-700 text-white h-10 px-4 py-2"
+        >
+          <Plus className="h-4 w-4" />
+          Open Member Account
+        </button>
+      </div>
+
+      <div className="rounded-lg border bg-card text-card-foreground shadow-sm p-4">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="flex flex-col sm:flex-row gap-3">
+            <select
+              value={memberFilter}
+              onChange={(e) => setMemberFilter(e.target.value)}
+              className={SELECT_CLS}
+            >
+              <option value="ALL">All Members ({members.length})</option>
+              {members.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.profile.fullName} ({m.profile.email})
+                </option>
+              ))}
+            </select>
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className={SELECT_CLS}
+            >
+              <option value="ALL">All Statuses</option>
+              <option value="Active">Active</option>
+              <option value="Frozen">Frozen</option>
+            </select>
+          </div>
+          <div className="text-sm text-gray-600 dark:text-gray-400">
+            Showing <span className="font-semibold text-foreground">{filtered.length}</span> accounts · Combined:{' '}
+            <span className="font-bold text-green-600 dark:text-green-400">
+              {formatCurrency(totalAssets)}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <div className="rounded-lg border bg-card text-card-foreground shadow-sm overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="min-w-full divide-y divide-border text-sm">
+            <thead className="bg-muted">
+              <tr>
+                <th className="px-4 py-3 text-left text-xs font-medium text-muted-foreground uppercase">
+                  Member
+                </th>
+                <th className="px-4 py-3 text-left text-xs font-medium text-muted-foreground uppercase">
+                  Account
+                </th>
+                <th className="px-4 py-3 text-left text-xs font-medium text-muted-foreground uppercase">
+                  Number / IBAN
+                </th>
+                <th className="px-4 py-3 text-right text-xs font-medium text-muted-foreground uppercase">
+                  Balance
+                </th>
+                <th className="px-4 py-3 text-left text-xs font-medium text-muted-foreground uppercase">
+                  Status
+                </th>
+                <th className="px-4 py-3 text-right text-xs font-medium text-muted-foreground uppercase">
+                  Actions
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border bg-card">
+              {filtered.map(({ member, account, isPrimary }) => (
+                <tr key={`${member.id}-${account.id}`} className="hover:bg-muted/40">
+                  <td className="px-4 py-3">
+                    <p className="font-medium">{member.profile.fullName}</p>
+                    <p className="text-xs text-muted-foreground">{member.profile.email}</p>
+                  </td>
+                  <td className="px-4 py-3">
+                    <div className="flex items-center gap-2">
+                      <span className="font-semibold">{account.name}</span>
+                      {isPrimary && (
+                        <span className="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400">
+                          Primary
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-muted-foreground">{account.type} Account</p>
+                  </td>
+                  <td className="px-4 py-3 font-mono text-xs">
+                    <p>{account.accountNumber}</p>
+                    <p className="text-muted-foreground">{account.routingNumber} · {account.swift}</p>
+                  </td>
+                  <td className="px-4 py-3 text-right font-bold text-base">
+                    {formatCurrency(account.balance)}
+                  </td>
+                  <td className="px-4 py-3">
+                    <span
+                      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                        account.status === 'Active'
+                          ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400'
+                          : 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400'
+                      }`}
+                    >
+                      {account.status}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3">
+                    <div className="flex items-center justify-end gap-1.5 flex-wrap">
+                      <button
+                        type="button"
+                        onClick={() => actions.onOpenBalanceModal(member.id, account.id)}
+                        className="inline-flex items-center gap-1 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium h-8 px-2.5"
+                      >
+                        <DollarSign className="h-3.5 w-3.5" />
+                        Top Up / Edit
+                      </button>
+                      {!isPrimary && (
+                        <button
+                          type="button"
+                          onClick={() => actions.onSetPrimaryAccount(member.id, account.id)}
+                          className="inline-flex items-center gap-1 rounded-md border border-input bg-background hover:bg-accent text-xs font-medium h-8 px-2.5"
+                          title="Make primary account"
+                        >
+                          Primary
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => actions.onToggleAccountFreeze(member.id, account.id)}
+                        className="inline-flex items-center gap-1 rounded-md border border-input bg-background hover:bg-accent text-xs font-medium h-8 px-2.5"
+                        title={account.status === 'Active' ? 'Freeze account' : 'Unfreeze account'}
+                      >
+                        {account.status === 'Active' ? (
+                          <>
+                            <Lock className="h-3.5 w-3.5" />
+                            Freeze
+                          </>
+                        ) : (
+                          <>
+                            <Unlock className="h-3.5 w-3.5" />
+                            Unfreeze
+                          </>
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={member.accounts.length <= 1}
+                        onClick={() => actions.onDeleteAccount(member.id, account.id)}
+                        className="inline-flex items-center justify-center rounded-md border border-red-200 dark:border-red-800 text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 h-8 w-8 disabled:opacity-50"
+                        title={
+                          member.accounts.length <= 1
+                            ? 'Member must have at least one account'
+                            : 'Delete account'
+                        }
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {showAddModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
+          onClick={() => setShowAddModal(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-lg border bg-card text-card-foreground p-6 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-lg font-semibold">Open New Member Account</h3>
+              <button
+                type="button"
+                onClick={() => setShowAddModal(false)}
+                className="p-2 rounded-md hover:bg-muted"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <form onSubmit={handleAddSubmit} className="space-y-4">
+              <div>
+                <label className="text-sm font-medium block mb-1">Member</label>
+                <select
+                  value={newMemberId}
+                  onChange={(e) => setNewMemberId(e.target.value)}
+                  className={SELECT_CLS}
+                >
+                  {members.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.profile.fullName} ({m.profile.email})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="text-sm font-medium block mb-1">Account Type</label>
+                <select
+                  value={newType}
+                  onChange={(e) => setNewType(e.target.value as BankAccount['type'])}
+                  className={SELECT_CLS}
+                >
+                  <option value="Savings">Savings</option>
+                  <option value="Checking">Checking</option>
+                  <option value="Business">Business</option>
+                  <option value="Investment">Investment</option>
+                </select>
+              </div>
+              <div>
+                <label className="text-sm font-medium block mb-1">Account Display Name</label>
+                <input
+                  type="text"
+                  value={newName}
+                  onChange={(e) => setNewName(e.target.value)}
+                  placeholder={`e.g. ${newType}`}
+                  className={INPUT_CLS}
+                />
+              </div>
+              <div>
+                <label className="text-sm font-medium block mb-1">Opening Balance (USD)</label>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  required
+                  value={newBalance}
+                  onChange={(e) => setNewBalance(e.target.value)}
+                  className={INPUT_CLS}
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowAddModal(false)}
+                  className="inline-flex items-center justify-center rounded-md border border-input bg-background hover:bg-accent h-10 px-4 text-sm font-medium"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="inline-flex items-center justify-center rounded-md bg-blue-600 hover:bg-blue-700 text-white h-10 px-4 text-sm font-medium"
+                >
+                  Create Account
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* 2. TRANSACTIONS & PENDING TAB                                              */
+/* -------------------------------------------------------------------------- */
+export function AdminTransactionsTab({
+  members,
+  actions,
+}: {
+  members: MemberRecord[];
+  actions: AdminActions;
+}) {
+  const [memberFilter, setMemberFilter] = useState<string>('ALL');
+  const [statusFilter, setStatusFilter] = useState<string>('ALL');
+  const [typeFilter, setTypeFilter] = useState<string>('ALL');
+  const [showCreateModal, setShowCreateModal] = useState(false);
+
+  const [txMemberId, setTxMemberId] = useState(members[0]?.id ?? '');
+  const selectedMember = members.find((m) => m.id === txMemberId) ?? members[0];
+  const [txAccountId, setTxAccountId] = useState(selectedMember?.accounts[0]?.id ?? '');
+  const [txType, setTxType] = useState<TransactionType>('deposit');
+  const [txDirection, setTxDirection] = useState<'credit' | 'debit'>('credit');
+  const [txAmount, setTxAmount] = useState('2500');
+  const [txStatus, setTxStatus] = useState<TransactionStatus>('approved');
+  const [txCategory, setTxCategory] = useState('Income');
+  const [txDescription, setTxDescription] = useState('Admin Credit Adjustment');
+  const [txBankName, setTxBankName] = useState('');
+  const [txCounterparty, setTxCounterparty] = useState('');
+
+  const allTx = members.flatMap((m) =>
+    m.transactions.map((tx) => ({
+      member: m,
+      tx,
+      account: m.accounts.find((a) => a.id === tx.accountId),
+    }))
+  );
+
+  const filtered = allTx.filter((row) => {
+    if (memberFilter !== 'ALL' && row.member.id !== memberFilter) return false;
+    if (statusFilter !== 'ALL' && row.tx.status !== statusFilter) return false;
+    if (typeFilter !== 'ALL' && row.tx.type !== typeFilter) return false;
+    return true;
+  });
+
+  const pendingCount = allTx.filter((r) => r.tx.status === 'pending').length;
+
+  const handleMemberChange = (id: string) => {
+    setTxMemberId(id);
+    const m = members.find((x) => x.id === id);
+    if (m?.accounts[0]) {
+      setTxAccountId(m.accounts[0].id);
+    }
+  };
+
+  const handleCreateSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    const numeric = Number(txAmount);
+    if (!selectedMember || !Number.isFinite(numeric) || numeric <= 0) return;
+    const accountId =
+      selectedMember.accounts.some((a) => a.id === txAccountId)
+        ? txAccountId
+        : selectedMember.accounts[0]?.id;
+    if (!accountId) return;
+
+    actions.onCreateTransaction(selectedMember.id, {
+      accountId,
+      type: txType,
+      direction: txDirection,
+      amount: numeric,
+      status: txStatus,
+      category: txCategory.trim() || 'Transfer',
+      description: txDescription.trim() || 'Admin Transaction',
+      bankName: txBankName.trim() || undefined,
+      counterparty: txCounterparty.trim() || undefined,
+    });
+    setShowCreateModal(false);
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 className="text-2xl font-bold">Transactions &amp; Approvals</h2>
+          <p className="text-sm text-gray-600 dark:text-gray-400">
+            Approve or decline pending member wires and transfers, or inject custom ledger entries.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            const first = members[0];
+            if (first) {
+              setTxMemberId(first.id);
+              setTxAccountId(first.accounts[0]?.id ?? '');
+            }
+            setShowCreateModal(true);
+          }}
+          className="inline-flex items-center justify-center gap-2 rounded-md text-sm font-medium bg-blue-600 hover:bg-blue-700 text-white h-10 px-4 py-2"
+        >
+          <Plus className="h-4 w-4" />
+          Add Transaction
+        </button>
+      </div>
+
+      <div className="rounded-lg border bg-card text-card-foreground shadow-sm p-4">
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+          <select
+            value={memberFilter}
+            onChange={(e) => setMemberFilter(e.target.value)}
+            className={SELECT_CLS}
+          >
+            <option value="ALL">All Members</option>
+            {members.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.profile.fullName}
+              </option>
+            ))}
+          </select>
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            className={SELECT_CLS}
+          >
+            <option value="ALL">All Statuses ({allTx.length})</option>
+            <option value="pending">Pending ({pendingCount})</option>
+            <option value="approved">Approved</option>
+            <option value="declined">Declined</option>
+          </select>
+          <select
+            value={typeFilter}
+            onChange={(e) => setTypeFilter(e.target.value)}
+            className={SELECT_CLS}
+          >
+            <option value="ALL">All Types</option>
+            <option value="deposit">Deposit</option>
+            <option value="transfer">Transfer</option>
+            <option value="wire transfer">Wire Transfer</option>
+            <option value="payment">Payment</option>
+            <option value="withdrawal">Withdrawal</option>
+          </select>
+          <button
+            type="button"
+            onClick={() => setStatusFilter(statusFilter === 'pending' ? 'ALL' : 'pending')}
+            className={`inline-flex items-center justify-center gap-2 rounded-md text-sm font-medium h-10 px-3 border ${
+              statusFilter === 'pending'
+                ? 'bg-amber-500/10 text-amber-600 border-amber-300 dark:text-amber-400'
+                : 'border-input bg-background hover:bg-accent'
+            }`}
+          >
+            <Clock className="h-4 w-4" />
+            Pending Queue ({pendingCount})
+          </button>
+        </div>
+      </div>
+
+      <div className="rounded-lg border bg-card text-card-foreground shadow-sm overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="min-w-full divide-y divide-border text-sm">
+            <thead className="bg-muted">
+              <tr>
+                <th className="px-4 py-3 text-left text-xs font-medium text-muted-foreground uppercase">
+                  Member
+                </th>
+                <th className="px-4 py-3 text-left text-xs font-medium text-muted-foreground uppercase">
+                  Description &amp; Ref
+                </th>
+                <th className="px-4 py-3 text-left text-xs font-medium text-muted-foreground uppercase">
+                  Type / Account
+                </th>
+                <th className="px-4 py-3 text-right text-xs font-medium text-muted-foreground uppercase">
+                  Amount
+                </th>
+                <th className="px-4 py-3 text-left text-xs font-medium text-muted-foreground uppercase">
+                  Status
+                </th>
+                <th className="px-4 py-3 text-right text-xs font-medium text-muted-foreground uppercase">
+                  Actions
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border bg-card">
+              {filtered.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="px-4 py-8 text-center text-muted-foreground">
+                    No transactions match the selected filters.
+                  </td>
+                </tr>
+              ) : (
+                filtered.map(({ member, tx, account }) => {
+                  const isCredit = tx.amount >= 0;
+                  return (
+                    <tr key={`${member.id}-${tx.id}`} className="hover:bg-muted/40">
+                      <td className="px-4 py-3">
+                        <p className="font-medium">{member.profile.fullName}</p>
+                        <p className="text-xs text-muted-foreground">{tx.dateShort}</p>
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex items-center gap-2">
+                          <div
+                            className={`h-8 w-8 rounded-full flex items-center justify-center shrink-0 ${
+                              isCredit
+                                ? 'bg-green-100 dark:bg-green-900/30 text-green-600 dark:text-green-400'
+                                : 'bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-400'
+                            }`}
+                          >
+                            {isCredit ? (
+                              <ArrowDownLeft className="h-4 w-4" />
+                            ) : (
+                              <ArrowUpRight className="h-4 w-4" />
+                            )}
+                          </div>
+                          <div>
+                            <p className="font-medium">{tx.description}</p>
+                            <p className="text-xs text-muted-foreground font-mono">
+                              {tx.reference || tx.id}
+                            </p>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-4 py-3">
+                        <p className="capitalize font-medium">{tx.type}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {account ? `${account.name} (${account.maskedNumber})` : tx.accountId}
+                        </p>
+                      </td>
+                      <td
+                        className={`px-4 py-3 text-right font-bold ${
+                          isCredit
+                            ? 'text-green-600 dark:text-green-400'
+                            : 'text-red-600 dark:text-red-400'
+                        }`}
+                      >
+                        {isCredit ? '+' : '-'}
+                        {formatCurrency(Math.abs(tx.amount))}
+                      </td>
+                      <td className="px-4 py-3">
+                        <span
+                          className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold capitalize ${
+                            tx.status === 'approved'
+                              ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400'
+                              : tx.status === 'pending'
+                                ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400'
+                                : 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400'
+                          }`}
+                        >
+                          {tx.status}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex items-center justify-end gap-1.5">
+                          {tx.status !== 'approved' && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                actions.onUpdateTransactionStatus(member.id, tx.id, 'approved')
+                              }
+                              className="inline-flex items-center gap-1 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium h-8 px-2.5"
+                            >
+                              <CheckCircle className="h-3.5 w-3.5" />
+                              Approve
+                            </button>
+                          )}
+                          {tx.status !== 'declined' && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                actions.onUpdateTransactionStatus(member.id, tx.id, 'declined')
+                              }
+                              className="inline-flex items-center gap-1 rounded-md border border-red-200 dark:border-red-800 text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 text-xs font-medium h-8 px-2.5"
+                            >
+                              <XCircle className="h-3.5 w-3.5" />
+                              Decline
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => actions.onDeleteTransaction(member.id, tx.id)}
+                            className="inline-flex items-center justify-center rounded-md border border-input bg-background hover:bg-accent text-muted-foreground h-8 w-8"
+                            title="Delete transaction"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {showCreateModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
+          onClick={() => setShowCreateModal(false)}
+        >
+          <div
+            className="w-full max-w-lg rounded-lg border bg-card text-card-foreground p-6 shadow-xl max-h-[90vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-lg font-semibold">Create Member Transaction</h3>
+              <button
+                type="button"
+                onClick={() => setShowCreateModal(false)}
+                className="p-2 rounded-md hover:bg-muted"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <form onSubmit={handleCreateSubmit} className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="text-sm font-medium block mb-1">Member</label>
+                  <select
+                    value={txMemberId}
+                    onChange={(e) => handleMemberChange(e.target.value)}
+                    className={SELECT_CLS}
+                  >
+                    {members.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.profile.fullName}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="text-sm font-medium block mb-1">Account</label>
+                  <select
+                    value={txAccountId}
+                    onChange={(e) => setTxAccountId(e.target.value)}
+                    className={SELECT_CLS}
+                  >
+                    {(selectedMember?.accounts ?? []).map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.name} ({a.maskedNumber}) — {formatCurrency(a.balance)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div>
+                  <label className="text-sm font-medium block mb-1">Type</label>
+                  <select
+                    value={txType}
+                    onChange={(e) => {
+                      const next = e.target.value as TransactionType;
+                      setTxType(next);
+                      setTxDirection(next === 'deposit' ? 'credit' : 'debit');
+                    }}
+                    className={SELECT_CLS}
+                  >
+                    <option value="deposit">Deposit</option>
+                    <option value="transfer">Transfer</option>
+                    <option value="wire transfer">Wire Transfer</option>
+                    <option value="payment">Payment</option>
+                    <option value="withdrawal">Withdrawal</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="text-sm font-medium block mb-1">Direction</label>
+                  <select
+                    value={txDirection}
+                    onChange={(e) => setTxDirection(e.target.value as 'credit' | 'debit')}
+                    className={SELECT_CLS}
+                  >
+                    <option value="credit">Credit (+)</option>
+                    <option value="debit">Debit (-)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="text-sm font-medium block mb-1">Status</label>
+                  <select
+                    value={txStatus}
+                    onChange={(e) => setTxStatus(e.target.value as TransactionStatus)}
+                    className={SELECT_CLS}
+                  >
+                    <option value="approved">Approved</option>
+                    <option value="pending">Pending</option>
+                    <option value="declined">Declined</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="text-sm font-medium block mb-1">Amount (USD)</label>
+                  <input
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    required
+                    value={txAmount}
+                    onChange={(e) => setTxAmount(e.target.value)}
+                    className={INPUT_CLS}
+                  />
+                </div>
+                <div>
+                  <label className="text-sm font-medium block mb-1">Category</label>
+                  <input
+                    type="text"
+                    value={txCategory}
+                    onChange={(e) => setTxCategory(e.target.value)}
+                    placeholder="Income / Transfer / Bills"
+                    className={INPUT_CLS}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="text-sm font-medium block mb-1">Description</label>
+                <input
+                  type="text"
+                  required
+                  value={txDescription}
+                  onChange={(e) => setTxDescription(e.target.value)}
+                  className={INPUT_CLS}
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="text-sm font-medium block mb-1">Counterparty (Optional)</label>
+                  <input
+                    type="text"
+                    value={txCounterparty}
+                    onChange={(e) => setTxCounterparty(e.target.value)}
+                    placeholder="Beneficiary or Sender"
+                    className={INPUT_CLS}
+                  />
+                </div>
+                <div>
+                  <label className="text-sm font-medium block mb-1">Bank Name (Optional)</label>
+                  <input
+                    type="text"
+                    value={txBankName}
+                    onChange={(e) => setTxBankName(e.target.value)}
+                    placeholder="e.g. Valtier Treasury"
+                    className={INPUT_CLS}
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowCreateModal(false)}
+                  className="inline-flex items-center justify-center rounded-md border border-input bg-background hover:bg-accent h-10 px-4 text-sm font-medium"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="inline-flex items-center justify-center rounded-md bg-blue-600 hover:bg-blue-700 text-white h-10 px-4 text-sm font-medium"
+                >
+                  Post Transaction
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* 3. VIRTUAL CARDS TAB                                                       */
+/* -------------------------------------------------------------------------- */
+export function AdminCardsTab({
+  members,
+  actions,
+}: {
+  members: MemberRecord[];
+  actions: AdminActions;
+}) {
+  const [memberFilter, setMemberFilter] = useState<string>('ALL');
+  const [showIssueModal, setShowIssueModal] = useState(false);
+  const [editingCard, setEditingCard] = useState<{
+    memberId: string;
+    card: VirtualCard;
+  } | null>(null);
+
+  const [issueMemberId, setIssueMemberId] = useState(members[0]?.id ?? '');
+  const issueMember = members.find((m) => m.id === issueMemberId) ?? members[0];
+  const [issueAccountId, setIssueAccountId] = useState(issueMember?.accounts[0]?.id ?? '');
+  const [issueNetwork, setIssueNetwork] = useState<VirtualCard['network']>('VISA');
+  const [issueLabel, setIssueLabel] = useState('Executive Virtual Card');
+  const [issueLimit, setIssueLimit] = useState('50000');
+  const [issueStatus, setIssueStatus] = useState<VirtualCard['status']>('approved');
+
+  const [editLimit, setEditLimit] = useState('');
+  const [editLabel, setEditLabel] = useState('');
+
+  const allCards = members.flatMap((m) => m.cards.map((card) => ({ member: m, card })));
+  const filtered = allCards.filter(
+    (r) => memberFilter === 'ALL' || r.member.id === memberFilter
+  );
+
+  const handleIssueSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!issueMember) return;
+    const accId = issueMember.accounts.some((a) => a.id === issueAccountId)
+      ? issueAccountId
+      : issueMember.accounts[0]?.id;
+    if (!accId) return;
+    actions.onIssueCard(issueMember.id, {
+      accountId: accId,
+      network: issueNetwork,
+      label: issueLabel.trim() || `${issueNetwork} Virtual Card`,
+      dailyLimit: Math.max(100, Number(issueLimit) || 25000),
+      status: issueStatus,
+    });
+    setShowIssueModal(false);
+  };
+
+  const handleEditLimitSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!editingCard) return;
+    actions.onUpdateCard(editingCard.memberId, editingCard.card.id, {
+      dailyLimit: Math.max(100, Number(editLimit) || editingCard.card.dailyLimit),
+      label: editLabel.trim() || editingCard.card.label,
+    });
+    setEditingCard(null);
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 className="text-2xl font-bold">Virtual Cards Control</h2>
+          <p className="text-sm text-gray-600 dark:text-gray-400">
+            Issue new virtual Visa or Mastercard cards, approve requests, freeze cards, or adjust spending limits.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            const first = members[0];
+            if (first) {
+              setIssueMemberId(first.id);
+              setIssueAccountId(first.accounts[0]?.id ?? '');
+            }
+            setShowIssueModal(true);
+          }}
+          className="inline-flex items-center justify-center gap-2 rounded-md text-sm font-medium bg-blue-600 hover:bg-blue-700 text-white h-10 px-4 py-2"
+        >
+          <Plus className="h-4 w-4" />
+          Issue Virtual Card
+        </button>
+      </div>
+
+      <div className="rounded-lg border bg-card text-card-foreground shadow-sm p-4 flex items-center justify-between gap-4">
+        <div className="w-full max-w-xs">
+          <select
+            value={memberFilter}
+            onChange={(e) => setMemberFilter(e.target.value)}
+            className={SELECT_CLS}
+          >
+            <option value="ALL">All Members ({allCards.length} cards)</option>
+            {members.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.profile.fullName} ({m.cards.length})
+              </option>
+            ))}
+          </select>
+        </div>
+        <span className="text-sm text-muted-foreground">
+          Pending approvals:{' '}
+          <strong className="text-foreground">
+            {allCards.filter((c) => c.card.status === 'pending').length}
+          </strong>
+        </span>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        {filtered.map(({ member, card }) => (
+          <div
+            key={`${member.id}-${card.id}`}
+            className="rounded-lg border bg-card text-card-foreground shadow-sm overflow-hidden flex flex-col"
+          >
+            <div
+              className={`p-5 text-white ${
+                card.status === 'frozen'
+                  ? 'bg-gradient-to-br from-gray-600 to-gray-800'
+                  : card.network === 'MASTERCARD'
+                    ? 'bg-gradient-to-br from-emerald-600 via-teal-600 to-cyan-700'
+                    : 'bg-gradient-to-br from-blue-600 to-blue-700'
+              }`}
+            >
+              <div className="flex items-center justify-between mb-6">
+                <div>
+                  <p className="text-xs opacity-90">{card.label}</p>
+                  <p className="font-bold text-sm">{member.profile.fullName}</p>
+                </div>
+                <span className="text-sm font-bold tracking-wider">{card.network}</span>
+              </div>
+              <p className="font-mono text-lg tracking-wider mb-4">
+                {card.cardNumber.replace(/(\d{4})(?=\d)/g, '$1 ')}
+              </p>
+              <div className="flex items-center justify-between text-xs opacity-90">
+                <span>EXP {card.expiry}</span>
+                <span>CVV {card.cvv}</span>
+                <span className="uppercase font-semibold px-2 py-0.5 rounded-full bg-white/20">
+                  {card.status}
+                </span>
+              </div>
+            </div>
+
+            <div className="p-4 space-y-3 flex-1 flex flex-col justify-between">
+              <div className="grid grid-cols-2 gap-2 text-xs">
+                <div className="p-2.5 rounded-md bg-muted/50">
+                  <p className="text-muted-foreground">Daily Limit</p>
+                  <p className="font-bold text-sm">{formatCurrency(card.dailyLimit)}</p>
+                </div>
+                <div className="p-2.5 rounded-md bg-muted/50">
+                  <p className="text-muted-foreground">Linked Account</p>
+                  <p className="font-mono font-semibold text-sm">
+                    **** {card.accountNumber.slice(-4)}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 flex-wrap pt-2 border-t border-border">
+                {card.status === 'pending' && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      actions.onUpdateCard(member.id, card.id, { status: 'approved' })
+                    }
+                    className="inline-flex items-center gap-1 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium h-8 px-2.5"
+                  >
+                    <CheckCircle className="h-3.5 w-3.5" />
+                    Approve
+                  </button>
+                )}
+                {card.status !== 'pending' && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      actions.onUpdateCard(member.id, card.id, {
+                        status: card.status === 'frozen' ? 'approved' : 'frozen',
+                      })
+                    }
+                    className="inline-flex items-center gap-1 rounded-md border border-input bg-background hover:bg-accent text-xs font-medium h-8 px-2.5"
+                  >
+                    {card.status === 'frozen' ? (
+                      <>
+                        <Unlock className="h-3.5 w-3.5" />
+                        Unfreeze
+                      </>
+                    ) : (
+                      <>
+                        <Lock className="h-3.5 w-3.5" />
+                        Freeze
+                      </>
+                    )}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingCard({ memberId: member.id, card });
+                    setEditLimit(String(card.dailyLimit));
+                    setEditLabel(card.label);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-md border border-input bg-background hover:bg-accent text-xs font-medium h-8 px-2.5"
+                >
+                  <Edit className="h-3.5 w-3.5" />
+                  Limit
+                </button>
+                <button
+                  type="button"
+                  onClick={() => actions.onDeleteCard(member.id, card.id)}
+                  className="inline-flex items-center justify-center rounded-md border border-red-200 dark:border-red-800 text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 h-8 w-8 ml-auto"
+                  title="Delete card"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {showIssueModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
+          onClick={() => setShowIssueModal(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-lg border bg-card text-card-foreground p-6 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-lg font-semibold">Issue New Virtual Card</h3>
+              <button
+                type="button"
+                onClick={() => setShowIssueModal(false)}
+                className="p-2 rounded-md hover:bg-muted"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <form onSubmit={handleIssueSubmit} className="space-y-4">
+              <div>
+                <label className="text-sm font-medium block mb-1">Member</label>
+                <select
+                  value={issueMemberId}
+                  onChange={(e) => {
+                    setIssueMemberId(e.target.value);
+                    const m = members.find((x) => x.id === e.target.value);
+                    if (m?.accounts[0]) setIssueAccountId(m.accounts[0].id);
+                  }}
+                  className={SELECT_CLS}
+                >
+                  {members.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.profile.fullName}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="text-sm font-medium block mb-1">Linked Account</label>
+                <select
+                  value={issueAccountId}
+                  onChange={(e) => setIssueAccountId(e.target.value)}
+                  className={SELECT_CLS}
+                >
+                  {(issueMember?.accounts ?? []).map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name} ({a.maskedNumber})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="text-sm font-medium block mb-1">Network</label>
+                  <select
+                    value={issueNetwork}
+                    onChange={(e) => setIssueNetwork(e.target.value as VirtualCard['network'])}
+                    className={SELECT_CLS}
+                  >
+                    <option value="VISA">VISA</option>
+                    <option value="MASTERCARD">MASTERCARD</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="text-sm font-medium block mb-1">Initial Status</label>
+                  <select
+                    value={issueStatus}
+                    onChange={(e) => setIssueStatus(e.target.value as VirtualCard['status'])}
+                    className={SELECT_CLS}
+                  >
+                    <option value="approved">Approved</option>
+                    <option value="pending">Pending</option>
+                    <option value="frozen">Frozen</option>
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label className="text-sm font-medium block mb-1">Card Label</label>
+                <input
+                  type="text"
+                  required
+                  value={issueLabel}
+                  onChange={(e) => setIssueLabel(e.target.value)}
+                  className={INPUT_CLS}
+                />
+              </div>
+              <div>
+                <label className="text-sm font-medium block mb-1">Daily Spending Limit (USD)</label>
+                <input
+                  type="number"
+                  min="100"
+                  step="100"
+                  required
+                  value={issueLimit}
+                  onChange={(e) => setIssueLimit(e.target.value)}
+                  className={INPUT_CLS}
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowIssueModal(false)}
+                  className="inline-flex items-center justify-center rounded-md border border-input bg-background hover:bg-accent h-10 px-4 text-sm font-medium"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="inline-flex items-center justify-center rounded-md bg-blue-600 hover:bg-blue-700 text-white h-10 px-4 text-sm font-medium"
+                >
+                  Issue Card
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {editingCard && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
+          onClick={() => setEditingCard(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-lg border bg-card text-card-foreground p-6 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-lg font-semibold">Edit Card Settings</h3>
+              <button
+                type="button"
+                onClick={() => setEditingCard(null)}
+                className="p-2 rounded-md hover:bg-muted"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <form onSubmit={handleEditLimitSubmit} className="space-y-4">
+              <div>
+                <label className="text-sm font-medium block mb-1">Card Label</label>
+                <input
+                  type="text"
+                  required
+                  value={editLabel}
+                  onChange={(e) => setEditLabel(e.target.value)}
+                  className={INPUT_CLS}
+                />
+              </div>
+              <div>
+                <label className="text-sm font-medium block mb-1">Daily Spending Limit (USD)</label>
+                <input
+                  type="number"
+                  min="100"
+                  step="100"
+                  required
+                  value={editLimit}
+                  onChange={(e) => setEditLimit(e.target.value)}
+                  className={INPUT_CLS}
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingCard(null)}
+                  className="inline-flex items-center justify-center rounded-md border border-input bg-background hover:bg-accent h-10 px-4 text-sm font-medium"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="inline-flex items-center justify-center rounded-md bg-blue-600 hover:bg-blue-700 text-white h-10 px-4 text-sm font-medium"
+                >
+                  Save Changes
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* 4. KYC VERIFICATION TAB                                                    */
+/* -------------------------------------------------------------------------- */
+export function AdminKycTab({
+  members,
+  actions,
+}: {
+  members: MemberRecord[];
+  actions: AdminActions;
+}) {
+  const [statusFilter, setStatusFilter] = useState<string>('ALL');
+  const [editingMember, setEditingMember] = useState<MemberRecord | null>(null);
+  const [kycStatus, setKycStatus] = useState<KycInfo['status']>('Approved');
+  const [kycSsn, setKycSsn] = useState('');
+  const [kycFront, setKycFront] = useState('');
+  const [kycBack, setKycBack] = useState('');
+
+  const filtered = members.filter(
+    (m) => statusFilter === 'ALL' || m.kyc.status === statusFilter
+  );
+
+  const openEdit = (m: MemberRecord) => {
+    setEditingMember(m);
+    setKycStatus(m.kyc.status);
+    setKycSsn(m.kyc.ssn);
+    setKycFront(m.kyc.frontFileName);
+    setKycBack(m.kyc.backFileName);
+  };
+
+  const handleSaveKyc = (e: FormEvent) => {
+    e.preventDefault();
+    if (!editingMember) return;
+    actions.onUpdateKyc(editingMember.id, {
+      status: kycStatus,
+      ssn: kycSsn.trim(),
+      frontFileName: kycFront.trim(),
+      backFileName: kycBack.trim(),
+    });
+    setEditingMember(null);
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 className="text-2xl font-bold">KYC Compliance &amp; Verification</h2>
+          <p className="text-sm text-gray-600 dark:text-gray-400">
+            Review member identity documents, approve or flag KYC submissions, and edit compliance records.
+          </p>
+        </div>
+        <div className="w-full max-w-xs">
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            className={SELECT_CLS}
+          >
+            <option value="ALL">All KYC Statuses</option>
+            <option value="Pending Review">Pending Review</option>
+            <option value="Approved">Approved</option>
+            <option value="Action Required">Action Required</option>
+          </select>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {filtered.map((m) => (
+          <div
+            key={m.id}
+            className="rounded-lg border bg-card text-card-foreground shadow-sm p-6 space-y-4"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="font-bold text-lg">{m.profile.fullName}</h3>
+                <p className="text-xs text-muted-foreground">
+                  {m.profile.email} · Client {m.profile.clientNumber}
+                </p>
+              </div>
+              <span
+                className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                  m.kyc.status === 'Approved'
+                    ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400'
+                    : m.kyc.status === 'Pending Review'
+                      ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400'
+                      : 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400'
+                }`}
+              >
+                {m.kyc.status}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 text-xs">
+              <div className="p-3 rounded-md bg-muted/40">
+                <p className="text-muted-foreground">SSN / Tax ID</p>
+                <p className="font-mono font-semibold mt-0.5">{m.kyc.ssn || 'Not provided'}</p>
+              </div>
+              <div className="p-3 rounded-md bg-muted/40">
+                <p className="text-muted-foreground">Approved Date</p>
+                <p className="font-semibold mt-0.5">{m.kyc.approvedDate || 'Pending'}</p>
+              </div>
+              <div className="p-3 rounded-md bg-muted/40">
+                <p className="text-muted-foreground">ID Front Document</p>
+                <p className="font-medium mt-0.5 truncate">{m.kyc.frontFileName || 'None'}</p>
+              </div>
+              <div className="p-3 rounded-md bg-muted/40">
+                <p className="text-muted-foreground">ID Back Document</p>
+                <p className="font-medium mt-0.5 truncate">{m.kyc.backFileName || 'None'}</p>
+              </div>
+            </div>
+
+            <div className="text-xs text-muted-foreground">
+              Address: {m.profile.addressLine1}, {m.profile.city}, {m.profile.state}{' '}
+              {m.profile.zipCode}, {m.profile.country}
+            </div>
+
+            <div className="flex items-center gap-2 flex-wrap pt-2 border-t border-border">
+              <button
+                type="button"
+                onClick={() => actions.onUpdateKyc(m.id, { status: 'Approved' })}
+                className="inline-flex items-center gap-1 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium h-8 px-3"
+              >
+                <ShieldCheck className="h-3.5 w-3.5" />
+                Approve
+              </button>
+              <button
+                type="button"
+                onClick={() => actions.onUpdateKyc(m.id, { status: 'Pending Review' })}
+                className="inline-flex items-center gap-1 rounded-md border border-input bg-background hover:bg-accent text-xs font-medium h-8 px-3"
+              >
+                <Clock className="h-3.5 w-3.5" />
+                Set Pending
+              </button>
+              <button
+                type="button"
+                onClick={() => actions.onUpdateKyc(m.id, { status: 'Action Required' })}
+                className="inline-flex items-center gap-1 rounded-md border border-red-200 dark:border-red-800 text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 text-xs font-medium h-8 px-3"
+              >
+                <XCircle className="h-3.5 w-3.5" />
+                Require Action
+              </button>
+              <button
+                type="button"
+                onClick={() => openEdit(m)}
+                className="inline-flex items-center gap-1 rounded-md border border-input bg-background hover:bg-accent text-xs font-medium h-8 px-3 ml-auto"
+              >
+                <Edit className="h-3.5 w-3.5" />
+                Edit Details
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {editingMember && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
+          onClick={() => setEditingMember(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-lg border bg-card text-card-foreground p-6 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-lg font-semibold">
+                Edit KYC — {editingMember.profile.fullName}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setEditingMember(null)}
+                className="p-2 rounded-md hover:bg-muted"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <form onSubmit={handleSaveKyc} className="space-y-4">
+              <div>
+                <label className="text-sm font-medium block mb-1">Verification Status</label>
+                <select
+                  value={kycStatus}
+                  onChange={(e) => setKycStatus(e.target.value as KycInfo['status'])}
+                  className={SELECT_CLS}
+                >
+                  <option value="Approved">Approved</option>
+                  <option value="Pending Review">Pending Review</option>
+                  <option value="Action Required">Action Required</option>
+                </select>
+              </div>
+              <div>
+                <label className="text-sm font-medium block mb-1">SSN / National ID</label>
+                <input
+                  type="text"
+                  value={kycSsn}
+                  onChange={(e) => setKycSsn(e.target.value)}
+                  className={INPUT_CLS}
+                />
+              </div>
+              <div>
+                <label className="text-sm font-medium block mb-1">Front ID File</label>
+                <input
+                  type="text"
+                  value={kycFront}
+                  onChange={(e) => setKycFront(e.target.value)}
+                  className={INPUT_CLS}
+                />
+              </div>
+              <div>
+                <label className="text-sm font-medium block mb-1">Back ID File</label>
+                <input
+                  type="text"
+                  value={kycBack}
+                  onChange={(e) => setKycBack(e.target.value)}
+                  className={INPUT_CLS}
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingMember(null)}
+                  className="inline-flex items-center justify-center rounded-md border border-input bg-background hover:bg-accent h-10 px-4 text-sm font-medium"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="inline-flex items-center justify-center rounded-md bg-blue-600 hover:bg-blue-700 text-white h-10 px-4 text-sm font-medium"
+                >
+                  Save KYC
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* 5. NOTIFICATIONS & BROADCAST TAB                                           */
+/* -------------------------------------------------------------------------- */
+export function AdminNotificationsTab({
+  members,
+  actions,
+}: {
+  members: MemberRecord[];
+  actions: AdminActions;
+}) {
+  const [target, setTarget] = useState<string>('ALL');
+  const [title, setTitle] = useState('');
+  const [message, setMessage] = useState('');
+  const [filterMember, setFilterMember] = useState<string>('ALL');
+
+  const handleSend = (e: FormEvent) => {
+    e.preventDefault();
+    if (!title.trim() || !message.trim()) return;
+    actions.onSendNotification({
+      targetMemberId: target,
+      title: title.trim(),
+      message: message.trim(),
+    });
+    setTitle('');
+    setMessage('');
+  };
+
+  const allNotifs = members.flatMap((m) =>
+    m.notifications.map((n) => ({ member: m, notif: n }))
+  );
+  const filtered = allNotifs.filter(
+    (r) => filterMember === 'ALL' || r.member.id === filterMember
+  );
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h2 className="text-2xl font-bold">Notifications &amp; Member Broadcasts</h2>
+        <p className="text-sm text-gray-600 dark:text-gray-400">
+          Send real-time dashboard alerts to an individual member or broadcast announcements to all members.
+        </p>
+      </div>
+
+      <div className="rounded-lg border bg-card text-card-foreground shadow-sm p-6">
+        <h3 className="text-lg font-semibold mb-4 flex items-center gap-2">
+          <Bell className="h-5 w-5 text-blue-600" />
+          Dispatch Notification
+        </h3>
+        <form onSubmit={handleSend} className="space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label className="text-sm font-medium block mb-1">Recipient</label>
+              <select
+                value={target}
+                onChange={(e) => setTarget(e.target.value)}
+                className={SELECT_CLS}
+              >
+                <option value="ALL">All Members (Broadcast to {members.length} users)</option>
+                {members.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.profile.fullName} ({m.profile.email})
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="text-sm font-medium block mb-1">Notification Title</label>
+              <input
+                type="text"
+                required
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="e.g. Wire Transfer Approved"
+                className={INPUT_CLS}
+              />
+            </div>
+          </div>
+          <div>
+            <label className="text-sm font-medium block mb-1">Message Body</label>
+            <textarea
+              rows={3}
+              required
+              value={message}
+              onChange={(e) => setMessage(e.target.value)}
+              placeholder="Write the message that will appear inside the member's dashboard..."
+              className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+            />
+          </div>
+          <div className="flex justify-end">
+            <button
+              type="submit"
+              className="inline-flex items-center gap-2 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium h-10 px-5"
+            >
+              <Send className="h-4 w-4" />
+              {target === 'ALL' ? 'Send Broadcast' : 'Send Notification'}
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <div className="rounded-lg border bg-card text-card-foreground shadow-sm overflow-hidden">
+        <div className="p-4 border-b border-border flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <h3 className="font-semibold">Recent Member Notifications ({filtered.length})</h3>
+          <div className="w-full max-w-xs">
+            <select
+              value={filterMember}
+              onChange={(e) => setFilterMember(e.target.value)}
+              className={SELECT_CLS}
+            >
+              <option value="ALL">All Members</option>
+              {members.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.profile.fullName}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="min-w-full divide-y divide-border text-sm">
+            <thead className="bg-muted">
+              <tr>
+                <th className="px-4 py-3 text-left text-xs font-medium text-muted-foreground uppercase">
+                  Member
+                </th>
+                <th className="px-4 py-3 text-left text-xs font-medium text-muted-foreground uppercase">
+                  Title &amp; Message
+                </th>
+                <th className="px-4 py-3 text-left text-xs font-medium text-muted-foreground uppercase">
+                  Date
+                </th>
+                <th className="px-4 py-3 text-left text-xs font-medium text-muted-foreground uppercase">
+                  Status
+                </th>
+                <th className="px-4 py-3 text-right text-xs font-medium text-muted-foreground uppercase">
+                  Action
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border bg-card">
+              {filtered.map(({ member, notif }) => (
+                <tr key={`${member.id}-${notif.id}`} className="hover:bg-muted/40">
+                  <td className="px-4 py-3 font-medium whitespace-nowrap">
+                    {member.profile.fullName}
+                  </td>
+                  <td className="px-4 py-3">
+                    <p className="font-semibold">{notif.title}</p>
+                    <p className="text-xs text-muted-foreground">{notif.message}</p>
+                  </td>
+                  <td className="px-4 py-3 text-xs text-muted-foreground whitespace-nowrap">
+                    {notif.date}
+                  </td>
+                  <td className="px-4 py-3">
+                    <span
+                      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                        notif.read
+                          ? 'bg-secondary text-secondary-foreground'
+                          : 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400'
+                      }`}
+                    >
+                      {notif.read ? 'Read' : 'Unread'}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3 text-right">
+                    <button
+                      type="button"
+                      onClick={() => actions.onDeleteNotification(member.id, notif.id)}
+                      className="inline-flex items-center justify-center rounded-md border border-input bg-background hover:bg-accent text-muted-foreground h-8 w-8"
+                      title="Delete notification"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* 6. SUPPORT TICKETS TAB                                                     */
+/* -------------------------------------------------------------------------- */
+export function AdminSupportTab({
+  members,
+  actions,
+}: {
+  members: MemberRecord[];
+  actions: AdminActions;
+}) {
+  const [statusFilter, setStatusFilter] = useState<string>('ALL');
+  const [activeTicket, setActiveTicket] = useState<{
+    member: MemberRecord;
+    ticket: SupportTicket;
+  } | null>(null);
+  const [replyText, setReplyText] = useState('');
+  const [replyStatus, setReplyStatus] = useState<SupportTicket['status']>('Resolved');
+
+  const allTickets = members.flatMap((m) =>
+    m.tickets.map((ticket) => ({ member: m, ticket }))
+  );
+  const filtered = allTickets.filter(
+    (r) => statusFilter === 'ALL' || r.ticket.status === statusFilter
+  );
+
+  const openReply = (member: MemberRecord, ticket: SupportTicket) => {
+    setActiveTicket({ member, ticket });
+    setReplyText(ticket.adminReply ?? '');
+    setReplyStatus(ticket.status === 'Open' ? 'Resolved' : ticket.status);
+  };
+
+  const handleReplySubmit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!activeTicket) return;
+    actions.onReplyTicket(
+      activeTicket.member.id,
+      activeTicket.ticket.id,
+      replyStatus,
+      replyText.trim()
+    );
+    setActiveTicket(null);
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 className="text-2xl font-bold">Support Tickets &amp; Help Desk</h2>
+          <p className="text-sm text-gray-600 dark:text-gray-400">
+            Respond to member support tickets, update ticket status, and send instant in-app replies.
+          </p>
+        </div>
+        <div className="w-full max-w-xs">
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            className={SELECT_CLS}
+          >
+            <option value="ALL">All Tickets ({allTickets.length})</option>
+            <option value="Open">Open</option>
+            <option value="In Review">In Review</option>
+            <option value="Resolved">Resolved</option>
+          </select>
+        </div>
+      </div>
+
+      {filtered.length === 0 ? (
+        <div className="rounded-lg border bg-card text-card-foreground shadow-sm p-8 text-center">
+          <MessageSquare className="h-10 w-10 mx-auto text-muted-foreground mb-3" />
+          <p className="font-semibold">No support tickets found</p>
+          <p className="text-sm text-muted-foreground mt-1">
+            Tickets submitted by members from the Help Center will appear here immediately.
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {filtered.map(({ member, ticket }) => (
+            <div
+              key={`${member.id}-${ticket.id}`}
+              className="rounded-lg border bg-card text-card-foreground shadow-sm p-5 space-y-3"
+            >
+              <div className="flex flex-col sm:flex-row items-start justify-between gap-3">
+                <div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="font-mono text-xs text-muted-foreground">{ticket.id}</span>
+                    <span
+                      className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold ${
+                        ticket.priority === 'Urgent'
+                          ? 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400'
+                          : 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400'
+                      }`}
+                    >
+                      {ticket.priority}
+                    </span>
+                    <span
+                      className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold ${
+                        ticket.status === 'Resolved'
+                          ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400'
+                          : ticket.status === 'In Review'
+                            ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400'
+                            : 'bg-secondary text-secondary-foreground'
+                      }`}
+                    >
+                      {ticket.status}
+                    </span>
+                    <span className="text-xs text-muted-foreground">· {ticket.category}</span>
+                  </div>
+                  <h3 className="text-base font-bold mt-1">{ticket.subject}</h3>
+                  <p className="text-xs text-muted-foreground">
+                    From {ticket.name} ({ticket.email}) · Created {ticket.createdAt}
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => openReply(member, ticket)}
+                    className="inline-flex items-center gap-1.5 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium h-8 px-3"
+                  >
+                    <Send className="h-3.5 w-3.5" />
+                    Reply / Update
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => actions.onImpersonateMember(member.id)}
+                    className="inline-flex items-center gap-1 rounded-md border border-input bg-background hover:bg-accent text-xs font-medium h-8 px-2.5"
+                    title="View member dashboard"
+                  >
+                    <Eye className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => actions.onDeleteTicket(member.id, ticket.id)}
+                    className="inline-flex items-center justify-center rounded-md border border-red-200 dark:border-red-800 text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 h-8 w-8"
+                    title="Delete ticket"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+
+              <p className="text-sm text-foreground bg-muted/40 rounded-md p-3">
+                {ticket.message}
+              </p>
+
+              {ticket.adminReply && (
+                <div className="rounded-md border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 p-3 text-xs">
+                  <p className="font-semibold text-emerald-700 dark:text-emerald-400 mb-1">
+                    Admin Response
+                  </p>
+                  <p className="text-emerald-800 dark:text-emerald-300">{ticket.adminReply}</p>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {activeTicket && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
+          onClick={() => setActiveTicket(null)}
+        >
+          <div
+            className="w-full max-w-lg rounded-lg border bg-card text-card-foreground p-6 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between mb-4">
+              <div>
+                <h3 className="text-lg font-semibold">Respond to Ticket {activeTicket.ticket.id}</h3>
+                <p className="text-xs text-muted-foreground">{activeTicket.ticket.subject}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveTicket(null)}
+                className="p-2 rounded-md hover:bg-muted"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <form onSubmit={handleReplySubmit} className="space-y-4">
+              <div>
+                <label className="text-sm font-medium block mb-1">Ticket Status</label>
+                <select
+                  value={replyStatus}
+                  onChange={(e) =>
+                    setReplyStatus(e.target.value as SupportTicket['status'])
+                  }
+                  className={SELECT_CLS}
+                >
+                  <option value="Open">Open</option>
+                  <option value="In Review">In Review</option>
+                  <option value="Resolved">Resolved</option>
+                </select>
+              </div>
+              <div>
+                <label className="text-sm font-medium block mb-1">Response Message</label>
+                <textarea
+                  rows={4}
+                  required
+                  value={replyText}
+                  onChange={(e) => setReplyText(e.target.value)}
+                  placeholder="Write your response to the member..."
+                  className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setActiveTicket(null)}
+                  className="inline-flex items-center justify-center rounded-md border border-input bg-background hover:bg-accent h-10 px-4 text-sm font-medium"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="inline-flex items-center justify-center rounded-md bg-blue-600 hover:bg-blue-700 text-white h-10 px-4 text-sm font-medium"
+                >
+                  Send Reply &amp; Notify Member
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

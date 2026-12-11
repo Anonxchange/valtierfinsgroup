@@ -74,6 +74,7 @@ export interface SupportTicket {
   message: string;
   status: 'Open' | 'In Review' | 'Resolved';
   createdAt: string;
+  adminReply?: string;
 }
 
 export interface MemberProfile {
@@ -102,6 +103,8 @@ export interface KycInfo {
   backFileName: string;
 }
 
+export type MemberAccountStatus = 'Active' | 'Suspended' | 'Pending';
+
 export interface BankingPortalState {
   isAuthenticated: boolean;
   profile: MemberProfile;
@@ -115,7 +118,19 @@ export interface BankingPortalState {
   dailyLimit: number;
 }
 
+export interface MemberRecord extends BankingPortalState {
+  id: string;
+  memberStatus: MemberAccountStatus;
+  createdAt: string;
+}
+
+export interface PlatformState {
+  members: MemberRecord[];
+  activeMemberId: string;
+}
+
 export const STORAGE_KEY = 'valtier_portal_state_v1';
+export const PLATFORM_STORAGE_KEY = 'valtier_platform_state_v2';
 
 export const DEFAULT_PORTAL_STATE: BankingPortalState = {
   isAuthenticated: false,
@@ -308,43 +323,307 @@ export const DEFAULT_PORTAL_STATE: BankingPortalState = {
   },
 };
 
-export function loadPortalState(): BankingPortalState {
+export const DEFAULT_MEMBERS: MemberRecord[] = [
+  {
+    ...DEFAULT_PORTAL_STATE,
+    id: 'mem-1',
+    memberStatus: 'Active',
+    createdAt: '2024-03-14',
+  },
+  {
+    id: 'mem-2',
+    memberStatus: 'Active',
+    createdAt: '2025-02-19',
+    isAuthenticated: false,
+    dailyLimit: 250000,
+    primaryAccountId: 'm2-a1',
+    profile: {
+      firstName: 'Sarah',
+      lastName: 'Morris',
+      fullName: 'Sarah Morris',
+      username: 'sarahmorris',
+      email: 'sarah.morris@example.com',
+      phone: '+1 (212) 555-0194',
+      addressLine1: '420 Madison Ave, Suite 900',
+      addressLine2: '',
+      city: 'New York',
+      state: 'NY',
+      zipCode: '10017',
+      country: 'United States',
+      dateOfBirth: '1988-07-22',
+      clientNumber: 'C-104821',
+      transferPin: '4821',
+    },
+    accounts: [
+      {
+        id: 'm2-a1',
+        name: 'Savings',
+        type: 'Savings',
+        accountNumber: '1000048210',
+        maskedNumber: '**** 8210',
+        routingNumber: '251480576',
+        iban: 'US89 VALT 2514 8057 6004 8210',
+        swift: 'VALTUS33',
+        balance: 64200,
+        status: 'Active',
+        openedAt: '2025-02-19',
+      },
+      {
+        id: 'm2-a2',
+        name: 'Checking',
+        type: 'Checking',
+        accountNumber: '1000048211',
+        maskedNumber: '**** 8211',
+        routingNumber: '251480576',
+        iban: 'US89 VALT 2514 8057 6004 8211',
+        swift: 'VALTUS33',
+        balance: 19350,
+        status: 'Active',
+        openedAt: '2025-02-19',
+      },
+    ],
+    transactions: [
+      {
+        id: '#x101',
+        type: 'deposit',
+        amount: 18500,
+        status: 'approved',
+        category: 'Income',
+        date: 'Dec 09, 2026, 02:30 PM',
+        dateShort: '12/09/2026',
+        description: 'Retainer wire credit',
+        accountId: 'm2-a1',
+        toAccount: 'Savings (**** 8210)',
+        reference: 'VFG-DEP-20261209-101',
+      },
+      {
+        id: '#x102',
+        type: 'wire transfer',
+        amount: -12500,
+        status: 'pending',
+        category: 'Transfer',
+        date: 'Dec 11, 2026, 10:05 AM',
+        dateShort: '12/11/2026',
+        description: 'Property escrow wire',
+        accountId: 'm2-a1',
+        fromAccount: 'Savings (**** 8210)',
+        toAccount: 'First Title Escrow (**** 9901)',
+        bankName: 'First Republic Escrow',
+        recipientEmail: 'escrow@firsttitle.example',
+        reference: 'VFG-WIR-20261211-102',
+      },
+    ],
+    cards: [
+      {
+        id: 'card-m2-1',
+        network: 'MASTERCARD',
+        cardNumber: '5425190022108831',
+        expiry: '08/30',
+        cvv: '319',
+        accountNumber: '1000048211',
+        accountId: 'm2-a2',
+        holderName: 'Sarah Morris',
+        dailyLimit: 25000,
+        balance: 19350,
+        status: 'pending',
+        requestedAt: '12/10/2026',
+        label: 'Travel Expense Card',
+      },
+    ],
+    notifications: [
+      {
+        id: 'm2-n1',
+        title: 'KYC Documents Received',
+        message: 'Your identity documents are currently under compliance review.',
+        date: '12/10/2026, 11:20:00 AM',
+        read: false,
+      },
+    ],
+    tickets: [
+      {
+        id: 'TKT-90412',
+        name: 'Sarah Morris',
+        email: 'sarah.morris@example.com',
+        phone: '+1 (212) 555-0194',
+        category: 'Transfers & Wire',
+        priority: 'Urgent',
+        subject: 'Expedite Escrow Wire Approval',
+        message: 'Please review and release my $12,500 wire transfer to First Title Escrow before 4 PM EST.',
+        status: 'Open',
+        createdAt: '12/11/2026',
+      },
+    ],
+    kyc: {
+      status: 'Pending Review',
+      approvedDate: '',
+      ssn: '***-**-7710',
+      frontFileName: 'passport_front.jpg',
+      backFileName: 'utility_bill.pdf',
+    },
+  },
+  {
+    id: 'mem-3',
+    memberStatus: 'Active',
+    createdAt: '2025-08-04',
+    isAuthenticated: false,
+    dailyLimit: 750000,
+    primaryAccountId: 'm3-a1',
+    profile: {
+      firstName: 'Marcus',
+      lastName: 'Vance',
+      fullName: 'Marcus Vance',
+      username: 'mvance',
+      email: 'marcus.vance@example.com',
+      phone: '+44 20 7946 0821',
+      addressLine1: '18 Bishopsgate',
+      addressLine2: 'Floor 14',
+      city: 'London',
+      state: 'LDN',
+      zipCode: 'EC2N 4BQ',
+      country: 'United Kingdom',
+      dateOfBirth: '1984-03-11',
+      clientNumber: 'C-209344',
+      transferPin: '9090',
+    },
+    accounts: [
+      {
+        id: 'm3-a1',
+        name: 'Business',
+        type: 'Business',
+        accountNumber: '1000093440',
+        maskedNumber: '**** 3440',
+        routingNumber: '251480576',
+        iban: 'US89 VALT 2514 8057 6009 3440',
+        swift: 'VALTUS33',
+        balance: 142800,
+        status: 'Active',
+        openedAt: '2025-08-04',
+      },
+      {
+        id: 'm3-a2',
+        name: 'Investment',
+        type: 'Investment',
+        accountNumber: '1000093441',
+        maskedNumber: '**** 3441',
+        routingNumber: '251480576',
+        iban: 'US89 VALT 2514 8057 6009 3441',
+        swift: 'VALTUS33',
+        balance: 89500,
+        status: 'Active',
+        openedAt: '2025-09-12',
+      },
+    ],
+    transactions: [
+      {
+        id: '#x201',
+        type: 'deposit',
+        amount: 45000,
+        status: 'approved',
+        category: 'Income',
+        date: 'Dec 06, 2026, 04:10 PM',
+        dateShort: '12/06/2026',
+        description: 'Q4 advisory settlement',
+        accountId: 'm3-a1',
+        toAccount: 'Business (**** 3440)',
+        reference: 'VFG-DEP-20261206-201',
+      },
+    ],
+    cards: [
+      {
+        id: 'card-m3-1',
+        network: 'VISA',
+        cardNumber: '4532881044009912',
+        expiry: '12/30',
+        cvv: '604',
+        accountNumber: '1000093440',
+        accountId: 'm3-a1',
+        holderName: 'Marcus Vance',
+        dailyLimit: 150000,
+        balance: 142800,
+        status: 'approved',
+        requestedAt: '09/15/2025',
+        label: 'Corporate Executive Visa',
+      },
+    ],
+    notifications: [
+      {
+        id: 'm3-n1',
+        title: 'Settlement Cleared',
+        message: 'Your $45,000.00 Q4 advisory settlement has cleared.',
+        date: '12/06/2026, 4:10:00 PM',
+        read: true,
+      },
+    ],
+    tickets: [],
+    kyc: {
+      status: 'Approved',
+      approvedDate: '08/06/2025',
+      ssn: '***-**-9104',
+      frontFileName: 'uk_passport_scan.jpg',
+      backFileName: 'residence_proof.pdf',
+    },
+  },
+];
+
+export const DEFAULT_PLATFORM_STATE: PlatformState = {
+  members: DEFAULT_MEMBERS,
+  activeMemberId: 'mem-1',
+};
+
+function sanitizeMember(m: Partial<MemberRecord>, fallback: MemberRecord): MemberRecord {
+  return {
+    ...fallback,
+    ...m,
+    profile: { ...fallback.profile, ...(m.profile ?? {}) },
+    kyc: { ...fallback.kyc, ...(m.kyc ?? {}) },
+    accounts:
+      Array.isArray(m.accounts) && m.accounts.length > 0 ? m.accounts : fallback.accounts,
+    transactions: Array.isArray(m.transactions) ? m.transactions : fallback.transactions,
+    cards: Array.isArray(m.cards) ? m.cards : fallback.cards,
+    notifications: Array.isArray(m.notifications) ? m.notifications : fallback.notifications,
+    tickets: Array.isArray(m.tickets) ? m.tickets : fallback.tickets,
+  };
+}
+
+export function loadPlatformState(): PlatformState {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return DEFAULT_PORTAL_STATE;
-    const parsed = JSON.parse(raw) as Partial<BankingPortalState>;
-    return {
-      ...DEFAULT_PORTAL_STATE,
-      ...parsed,
-      profile: {
-        ...DEFAULT_PORTAL_STATE.profile,
-        ...(parsed.profile ?? {}),
-      },
-      kyc: {
-        ...DEFAULT_PORTAL_STATE.kyc,
-        ...(parsed.kyc ?? {}),
-      },
-      accounts:
-        Array.isArray(parsed.accounts) && parsed.accounts.length > 0
-          ? parsed.accounts
-          : DEFAULT_PORTAL_STATE.accounts,
-      transactions: Array.isArray(parsed.transactions)
-        ? parsed.transactions
-        : DEFAULT_PORTAL_STATE.transactions,
-      cards: Array.isArray(parsed.cards) ? parsed.cards : DEFAULT_PORTAL_STATE.cards,
-      notifications: Array.isArray(parsed.notifications)
-        ? parsed.notifications
-        : DEFAULT_PORTAL_STATE.notifications,
-      tickets: Array.isArray(parsed.tickets) ? parsed.tickets : DEFAULT_PORTAL_STATE.tickets,
-    };
+    const rawV2 = localStorage.getItem(PLATFORM_STORAGE_KEY);
+    if (rawV2) {
+      const parsed = JSON.parse(rawV2) as Partial<PlatformState>;
+      if (Array.isArray(parsed.members) && parsed.members.length > 0) {
+        const members = parsed.members.map((m, idx) =>
+          sanitizeMember(m, DEFAULT_MEMBERS[idx] ?? DEFAULT_MEMBERS[0])
+        );
+        const activeId = members.some((m) => m.id === parsed.activeMemberId)
+          ? (parsed.activeMemberId as string)
+          : members[0].id;
+        return { members, activeMemberId: activeId };
+      }
+    }
+
+    // Migrate legacy single-user state if present
+    const legacyRaw = localStorage.getItem(STORAGE_KEY);
+    if (legacyRaw) {
+      const legacy = JSON.parse(legacyRaw) as Partial<BankingPortalState>;
+      const migratedPrimary = sanitizeMember(
+        { ...legacy, id: 'mem-1', memberStatus: 'Active', createdAt: '2024-03-14' },
+        DEFAULT_MEMBERS[0]
+      );
+      return {
+        members: [migratedPrimary, ...DEFAULT_MEMBERS.slice(1)],
+        activeMemberId: 'mem-1',
+      };
+    }
+
+    return DEFAULT_PLATFORM_STATE;
   } catch {
-    return DEFAULT_PORTAL_STATE;
+    return DEFAULT_PLATFORM_STATE;
   }
 }
 
-export function savePortalState(state: BankingPortalState): void {
+export function savePlatformState(state: PlatformState): void {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    localStorage.setItem(PLATFORM_STORAGE_KEY, JSON.stringify(state));
   } catch {
     // Ignore storage quota errors
   }

@@ -993,6 +993,12 @@ export function SupportView({ profile, tickets, onSubmitTicket }: SupportViewPro
                       </span>
                     </div>
                     <p className="text-muted-foreground line-clamp-2">{t.message}</p>
+                    {t.adminReply && (
+                      <div className="mt-1.5 rounded-md bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 px-2.5 py-1.5 text-emerald-800 dark:text-emerald-300">
+                        <span className="font-semibold">Admin Reply: </span>
+                        {t.adminReply}
+                      </div>
+                    )}
                     <div className="flex items-center justify-between text-[11px] text-muted-foreground pt-1">
                       <span>
                         {t.id} · {t.category}
