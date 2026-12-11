@@ -37,6 +37,7 @@ interface BankingPortalProps {
   onNavigate: (page: PageId) => void;
   onLogout: () => void;
   onToast: (message: string) => void;
+  onUpdatePassword?: (newPassword: string) => Promise<string | null>;
 }
 
 export function BankingPortal({
@@ -50,6 +51,7 @@ export function BankingPortal({
   onNavigate,
   onLogout,
   onToast,
+  onUpdatePassword,
 }: BankingPortalProps) {
   const [preselectedTransferSource, setPreselectedTransferSource] = useState<string | undefined>(
     undefined
@@ -650,6 +652,7 @@ export function BankingPortal({
           profile={state.profile}
           accounts={state.accounts}
           onUpdateProfile={handleUpdateProfile}
+          onUpdatePassword={onUpdatePassword}
           onLogout={onLogout}
         />
       )}

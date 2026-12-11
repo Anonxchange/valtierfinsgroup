@@ -7,13 +7,14 @@ export interface SignupPayload {
   lastName: string;
   username: string;
   email: string;
+  password: string;
 }
 
 interface SignupPageProps {
   isDark: boolean;
   onToggleTheme: () => void;
   onNavigate: (page: PageId) => void;
-  onSignupSuccess: (payload: SignupPayload) => void;
+  onSignupSuccess: (payload: SignupPayload) => Promise<string | null> | void;
 }
 
 export function SignupPage({
@@ -28,9 +29,10 @@ export function SignupPage({
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!firstName.trim() || !lastName.trim() || !username.trim() || !email.trim()) {
       setError('Please complete all required fields.');
@@ -46,12 +48,21 @@ export function SignupPage({
     }
 
     setError(null);
-    onSignupSuccess({
-      firstName: firstName.trim(),
-      lastName: lastName.trim(),
-      username: username.trim(),
-      email: email.trim(),
-    });
+    setSubmitting(true);
+    try {
+      const result = await onSignupSuccess({
+        firstName: firstName.trim(),
+        lastName: lastName.trim(),
+        username: username.trim(),
+        email: email.trim(),
+        password,
+      });
+      if (typeof result === 'string' && result) {
+        setError(result);
+      }
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -180,11 +191,12 @@ export function SignupPage({
             )}
 
             <button
-              className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 bg-primary text-primary-foreground hover:bg-primary/90 h-10 px-4 py-2 w-full"
+              className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 bg-primary text-primary-foreground hover:bg-primary/90 h-10 px-4 py-2 w-full disabled:opacity-50"
               type="submit"
+              disabled={submitting}
               aria-label="Sign Up"
             >
-              Sign Up
+              {submitting ? 'Creating Account...' : 'Sign Up'}
             </button>
           </form>
 

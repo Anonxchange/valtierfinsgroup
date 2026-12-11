@@ -7,6 +7,7 @@ import {
   DollarSign,
   Edit,
   Eye,
+  FileText,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -27,6 +28,7 @@ import {
 } from 'lucide-react';
 import { DEFAULT_AVATAR_SRC } from '../portal/PortalLayout';
 import {
+  AdminAuditLog,
   BankAccount,
   BankTransaction,
   KycInfo,
@@ -35,6 +37,7 @@ import {
   PlatformState,
   TransactionStatus,
   TransactionType,
+  UserRole,
   VirtualCard,
   formatCurrency,
   formatNow,
@@ -58,7 +61,8 @@ type AdminTabId =
   | 'cards'
   | 'kyc'
   | 'notifications'
-  | 'support';
+  | 'support'
+  | 'audit';
 
 interface AdminPanelProps {
   platform: PlatformState;
@@ -67,6 +71,14 @@ interface AdminPanelProps {
   onToggleTheme: () => void;
   onNavigate: (page: PageId) => void;
   onToast: (message: string) => void;
+  adminEmail?: string;
+  auditLogs: AdminAuditLog[];
+  onAdminLogout: () => void;
+  onLogAdminAction?: (
+    action: string,
+    targetMemberId: string | null,
+    details?: Record<string, unknown>
+  ) => void;
 }
 
 const INPUT_CLS =
@@ -90,6 +102,10 @@ export function AdminPanel({
   onToggleTheme,
   onNavigate,
   onToast,
+  adminEmail,
+  auditLogs,
+  onAdminLogout,
+  onLogAdminAction,
 }: AdminPanelProps) {
   const [activeTab, setActiveTab] = useState<AdminTabId>('overview');
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -135,6 +151,7 @@ export function AdminPanel({
   const [editDailyLimit, setEditDailyLimit] = useState('');
   const [editMemberStatus, setEditMemberStatus] = useState<MemberAccountStatus>('Active');
   const [editKycStatus, setEditKycStatus] = useState<KycInfo['status']>('Approved');
+  const [editRole, setEditRole] = useState<UserRole>('member');
 
   // Balance Top Up / Adjust Form
   const [balMemberId, setBalMemberId] = useState(platform.members[0]?.id ?? '');
@@ -279,6 +296,11 @@ export function AdminPanel({
     });
 
     setBalanceModal(null);
+    onLogAdminAction?.('ADJUST_BALANCE', targetMember.id, {
+      account: targetAcc.name,
+      mode: balMode,
+      newBalance: nextBalance,
+    });
     onToast(
       `Updated ${targetMember.profile.fullName}'s ${targetAcc.name} balance to ${formatCurrency(nextBalance)}.`
     );
@@ -420,6 +442,10 @@ export function AdminPanel({
     setAddUsername('');
     setAddPhone('');
     setShowAddUserModal(false);
+    onLogAdminAction?.('CREATE_MEMBER', newMember.id, {
+      email,
+      fullName,
+    });
     onToast(`Added new member ${fullName} (${email}).`);
   };
 
@@ -437,6 +463,7 @@ export function AdminPanel({
     setEditDailyLimit(String(m.dailyLimit));
     setEditMemberStatus(m.memberStatus);
     setEditKycStatus(m.kyc.status);
+    setEditRole(m.role ?? 'member');
   };
 
   const handleEditUserSubmit = (e: FormEvent) => {
@@ -448,6 +475,7 @@ export function AdminPanel({
 
     updateMember(editingMember.id, (m) => ({
       ...m,
+      role: editRole,
       memberStatus: editMemberStatus,
       dailyLimit: Math.max(1000, Number(editDailyLimit) || m.dailyLimit),
       profile: {
@@ -473,6 +501,12 @@ export function AdminPanel({
       },
     }));
 
+    onLogAdminAction?.('UPDATE_MEMBER', editingMember.id, {
+      fullName: trimmedName,
+      role: editRole,
+      status: editMemberStatus,
+      kyc: editKycStatus,
+    });
     setEditingMember(null);
     onToast(`Saved changes for ${trimmedName}.`);
   };
@@ -494,6 +528,10 @@ export function AdminPanel({
         members: remaining,
         activeMemberId: nextActive,
       };
+    });
+    onLogAdminAction?.('DELETE_MEMBER', targetId, {
+      fullName: targetName,
+      email: deletingMember.profile.email,
     });
     setDeletingMember(null);
     onToast(`Deleted member ${targetName} and all associated records.`);
@@ -631,6 +669,10 @@ export function AdminPanel({
             ...m.notifications,
           ],
         };
+      });
+      onLogAdminAction?.('SET_TRANSACTION_STATUS', memberId, {
+        txId,
+        status: nextStatus,
       });
       onToast(`Transaction marked ${nextStatus}.`);
     },
@@ -794,6 +836,9 @@ export function AdminPanel({
             : m.notifications,
         };
       });
+      onLogAdminAction?.('UPDATE_KYC', memberId, {
+        status: updates.status ?? 'Updated',
+      });
       onToast('KYC verification record updated.');
     },
     onSendNotification: ({ targetMemberId, title, message }) => {
@@ -817,6 +862,11 @@ export function AdminPanel({
           };
         }),
       }));
+      onLogAdminAction?.(
+        'BROADCAST_NOTIFICATION',
+        targetMemberId === 'ALL' ? null : targetMemberId,
+        { title }
+      );
       onToast(
         targetMemberId === 'ALL'
           ? `Broadcast sent to all ${members.length} members.`
@@ -914,6 +964,11 @@ export function AdminPanel({
       label: 'Support Tickets',
       icon: MessageSquare,
       badge: openTicketsCount > 0 ? openTicketsCount : undefined,
+    },
+    {
+      id: 'audit',
+      label: 'Audit Logs',
+      icon: FileText,
     },
   ];
 
@@ -1038,7 +1093,7 @@ export function AdminPanel({
           <div className="min-w-0">
             <p className="text-sm font-medium truncate">Valtier Admin</p>
             <p className="text-xs text-gray-500 dark:text-gray-400 truncate">
-              admin@valtierfingroup.com
+              {adminEmail || 'admin@valtierfingroup.com'}
             </p>
           </div>
         </div>
@@ -1054,11 +1109,11 @@ export function AdminPanel({
 
         <button
           type="button"
-          onClick={() => onNavigate('home')}
+          onClick={onAdminLogout}
           className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium border border-input bg-background hover:bg-accent hover:text-accent-foreground h-9 px-3 w-full"
         >
           <LogOut className="h-4 w-4" />
-          Exit Admin
+          Admin Sign Out
         </button>
       </div>
     </div>
@@ -1535,8 +1590,13 @@ export function AdminPanel({
                                   className="h-9 w-9 rounded-full object-cover border border-border"
                                 />
                                 <div>
-                                  <div className="flex items-center gap-2">
+                                  <div className="flex items-center gap-2 flex-wrap">
                                     <p className="font-semibold">{m.profile.fullName}</p>
+                                    {m.role === 'admin' && (
+                                      <span className="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400">
+                                        Admin
+                                      </span>
+                                    )}
                                     {isActiveSession && (
                                       <span className="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400">
                                         Active Portal
@@ -1647,6 +1707,93 @@ export function AdminPanel({
           )}
           {activeTab === 'support' && (
             <AdminSupportTab members={members} actions={adminActions} />
+          )}
+          {activeTab === 'audit' && (
+            <div className="space-y-6">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                  <h2 className="text-2xl font-bold flex items-center gap-2">
+                    <FileText className="h-6 w-6 text-blue-600" />
+                    Administrator Audit Logs
+                  </h2>
+                  <p className="text-sm text-muted-foreground mt-1">
+                    Chronological log of admin logins, balance adjustments, role changes, and member operations.
+                  </p>
+                </div>
+              </div>
+
+              <div className="rounded-lg border bg-card text-card-foreground shadow-sm overflow-hidden">
+                <div className="overflow-x-auto">
+                  <table className="min-w-full divide-y divide-border text-sm">
+                    <thead className="bg-muted">
+                      <tr>
+                        <th className="px-4 py-3 text-left text-xs font-medium text-muted-foreground uppercase">
+                          Timestamp
+                        </th>
+                        <th className="px-4 py-3 text-left text-xs font-medium text-muted-foreground uppercase">
+                          Admin
+                        </th>
+                        <th className="px-4 py-3 text-left text-xs font-medium text-muted-foreground uppercase">
+                          Action
+                        </th>
+                        <th className="px-4 py-3 text-left text-xs font-medium text-muted-foreground uppercase">
+                          Target Member
+                        </th>
+                        <th className="px-4 py-3 text-left text-xs font-medium text-muted-foreground uppercase">
+                          Details
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border bg-card">
+                      {auditLogs.length === 0 ? (
+                        <tr>
+                          <td
+                            colSpan={5}
+                            className="px-4 py-8 text-center text-sm text-muted-foreground"
+                          >
+                            No administrator actions recorded yet.
+                          </td>
+                        </tr>
+                      ) : (
+                        auditLogs.map((log) => {
+                          const target = log.targetMemberId
+                            ? members.find((m) => m.id === log.targetMemberId)
+                            : null;
+                          const detailEntries = Object.entries(log.details || {});
+                          return (
+                            <tr key={log.id} className="hover:bg-muted/40">
+                              <td className="px-4 py-3 whitespace-nowrap text-xs text-muted-foreground font-mono">
+                                {new Date(log.createdAt).toLocaleString()}
+                              </td>
+                              <td className="px-4 py-3 whitespace-nowrap font-medium">
+                                {log.adminEmail}
+                              </td>
+                              <td className="px-4 py-3 whitespace-nowrap">
+                                <span className="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400">
+                                  {log.action}
+                                </span>
+                              </td>
+                              <td className="px-4 py-3 whitespace-nowrap text-xs">
+                                {target
+                                  ? `${target.profile.fullName} (${target.profile.email})`
+                                  : log.targetMemberId || 'Platform-wide'}
+                              </td>
+                              <td className="px-4 py-3 text-xs text-muted-foreground">
+                                {detailEntries.length > 0
+                                  ? detailEntries
+                                      .map(([k, v]) => `${k}: ${String(v)}`)
+                                      .join(' · ')
+                                  : '—'}
+                              </td>
+                            </tr>
+                          );
+                        })
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
           )}
           </div>
         </div>
@@ -1963,7 +2110,18 @@ export function AdminPanel({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="text-sm font-medium block mb-1">Platform Role</label>
+                  <select
+                    value={editRole}
+                    onChange={(e) => setEditRole(e.target.value as UserRole)}
+                    className={SELECT_CLS}
+                  >
+                    <option value="member">Member (Standard)</option>
+                    <option value="admin">Administrator (Full Access)</option>
+                  </select>
+                </div>
                 <div>
                   <label className="text-sm font-medium block mb-1">Daily Limit (USD)</label>
                   <input
@@ -1975,6 +2133,9 @@ export function AdminPanel({
                     className={INPUT_CLS}
                   />
                 </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div>
                   <label className="text-sm font-medium block mb-1">Transfer PIN</label>
                   <input

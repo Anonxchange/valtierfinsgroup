@@ -8,7 +8,8 @@ interface LoginPageProps {
   isDark: boolean;
   onToggleTheme: () => void;
   onNavigate: (page: PageId) => void;
-  onLoginSuccess: (email: string) => void;
+  onLoginSuccess: (email: string, password: string) => Promise<string | null> | void;
+  onResetPassword?: (email: string) => Promise<string | null>;
 }
 
 export function LoginPage({
@@ -17,27 +18,46 @@ export function LoginPage({
   onToggleTheme,
   onNavigate,
   onLoginSuccess,
+  onResetPassword,
 }: LoginPageProps) {
   const [email, setEmail] = useState(defaultEmail || 'demo@example.com');
   const [password, setPassword] = useState('Valtier2026!');
+  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showForgotModal, setShowForgotModal] = useState(false);
   const [resetEmail, setResetEmail] = useState(defaultEmail || '');
   const [resetSent, setResetSent] = useState(false);
+  const [resetError, setResetError] = useState<string | null>(null);
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!email.trim() || !password.trim()) {
       setError('Please enter your email address and password.');
       return;
     }
     setError(null);
-    onLoginSuccess(email.trim());
+    setSubmitting(true);
+    try {
+      const result = await onLoginSuccess(email.trim(), password);
+      if (typeof result === 'string' && result) {
+        setError(result);
+      }
+    } finally {
+      setSubmitting(false);
+    }
   };
 
-  const handleResetSubmit = (e: FormEvent) => {
+  const handleResetSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!resetEmail.trim()) return;
+    setResetError(null);
+    if (onResetPassword) {
+      const err = await onResetPassword(resetEmail.trim());
+      if (err) {
+        setResetError(err);
+        return;
+      }
+    }
     setResetSent(true);
   };
 
@@ -126,11 +146,12 @@ export function LoginPage({
             )}
 
             <button
-              className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 bg-primary text-primary-foreground hover:bg-primary/90 h-10 px-4 py-2 w-full"
+              className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 bg-primary text-primary-foreground hover:bg-primary/90 h-10 px-4 py-2 w-full disabled:opacity-50"
               type="submit"
+              disabled={submitting}
               aria-label="Login"
             >
-              Login
+              {submitting ? 'Signing in...' : 'Login'}
             </button>
           </form>
 
@@ -147,18 +168,6 @@ export function LoginPage({
               Sign up
             </a>
           </p>
-          <div className="mt-4 pt-4 border-t border-border text-center">
-            <a
-              href="#/admin"
-              onClick={(e) => {
-                e.preventDefault();
-                onNavigate('admin');
-              }}
-              className="text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
-            >
-              Open Admin Control Center
-            </a>
-          </div>
         </div>
       </main>
 
@@ -226,6 +235,9 @@ export function LoginPage({
                     className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm mt-1"
                   />
                 </div>
+                {resetError && (
+                  <p className="text-xs text-red-600">{resetError}</p>
+                )}
                 <div className="flex gap-2 justify-end">
                   <button
                     type="button"

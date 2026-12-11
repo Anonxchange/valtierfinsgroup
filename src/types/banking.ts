@@ -104,6 +104,16 @@ export interface KycInfo {
 }
 
 export type MemberAccountStatus = 'Active' | 'Suspended' | 'Pending';
+export type UserRole = 'member' | 'admin';
+
+export interface AdminAuditLog {
+  id: string;
+  adminEmail: string;
+  action: string;
+  targetMemberId: string | null;
+  details: Record<string, unknown>;
+  createdAt: string;
+}
 
 export interface BankingPortalState {
   isAuthenticated: boolean;
@@ -120,6 +130,7 @@ export interface BankingPortalState {
 
 export interface MemberRecord extends BankingPortalState {
   id: string;
+  role?: UserRole;
   memberStatus: MemberAccountStatus;
   createdAt: string;
 }

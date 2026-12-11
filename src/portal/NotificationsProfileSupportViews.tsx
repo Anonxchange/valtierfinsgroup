@@ -155,6 +155,7 @@ interface ProfileViewProps {
   profile: MemberProfile;
   accounts: BankAccount[];
   onUpdateProfile: (updates: Partial<MemberProfile>) => void;
+  onUpdatePassword?: (newPassword: string) => Promise<string | null>;
   onLogout: () => void;
 }
 
@@ -162,6 +163,7 @@ export function ProfileView({
   profile,
   accounts,
   onUpdateProfile,
+  onUpdatePassword,
   onLogout,
 }: ProfileViewProps) {
   const [activeTab, setActiveTab] = useState<'profile' | 'security' | 'accounts'>('profile');
@@ -179,11 +181,13 @@ export function ProfileView({
   const [showNew, setShowNew] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const [pwdMessage, setPwdMessage] = useState<string | null>(null);
+  const [pwdError, setPwdError] = useState<string | null>(null);
+  const [pwdSaving, setPwdSaving] = useState(false);
 
   const hasMinLen = newPwd.length >= 8;
   const hasNumber = /\d/.test(newPwd);
   const pwdsMatch = newPwd.length > 0 && newPwd === confirmPwd;
-  const canUpdatePwd = Boolean(currentPwd) && hasMinLen && hasNumber && pwdsMatch;
+  const canUpdatePwd = Boolean(currentPwd) && hasMinLen && hasNumber && pwdsMatch && !pwdSaving;
 
   const initialLetter = (profile.fullName || 'D').charAt(0).toUpperCase();
 
@@ -202,14 +206,28 @@ export function ProfileView({
     setIsEditing(false);
   };
 
-  const handleUpdatePassword = (e: FormEvent) => {
+  const handleUpdatePassword = async (e: FormEvent) => {
     e.preventDefault();
     if (!canUpdatePwd) return;
-    setCurrentPwd('');
-    setNewPwd('');
-    setConfirmPwd('');
-    setPwdMessage('Your password has been updated securely.');
-    setTimeout(() => setPwdMessage(null), 4000);
+    setPwdError(null);
+    setPwdMessage(null);
+    setPwdSaving(true);
+    try {
+      if (onUpdatePassword) {
+        const err = await onUpdatePassword(newPwd);
+        if (err) {
+          setPwdError(err);
+          return;
+        }
+      }
+      setCurrentPwd('');
+      setNewPwd('');
+      setConfirmPwd('');
+      setPwdMessage('Your password has been updated securely.');
+      setTimeout(() => setPwdMessage(null), 4000);
+    } finally {
+      setPwdSaving(false);
+    }
   };
 
   return (
@@ -454,6 +472,11 @@ export function ProfileView({
                     {pwdMessage && (
                       <div className="mb-4 rounded-md border border-emerald-200 bg-emerald-50 dark:bg-emerald-950/40 dark:border-emerald-800 px-3 py-2 text-sm text-emerald-700 dark:text-emerald-300">
                         {pwdMessage}
+                      </div>
+                    )}
+                    {pwdError && (
+                      <div className="mb-4 rounded-md border border-red-200 bg-red-50 dark:bg-red-900/20 dark:border-red-800 px-3 py-2 text-sm text-red-700 dark:text-red-300">
+                        {pwdError}
                       </div>
                     )}
                     <form onSubmit={handleUpdatePassword} className="space-y-4">

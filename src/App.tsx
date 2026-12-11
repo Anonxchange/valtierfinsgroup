@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Footer } from './components/Footer';
 import { Navbar } from './components/Navbar';
 import { AboutPage } from './pages/AboutPage';
+import { AdminLoginPage, AdminBootstrapPayload } from './pages/AdminLoginPage';
 import { BusinessBankingPage } from './pages/BusinessBankingPage';
 import { ContactPage } from './pages/ContactPage';
 import { GrantsPage } from './pages/GrantsPage';
@@ -11,8 +12,26 @@ import { LoginPage } from './pages/LoginPage';
 import { PersonalBankingPage } from './pages/PersonalBankingPage';
 import { SignupPage, SignupPayload } from './pages/SignupPage';
 import { AdminPanel } from './admin/AdminPanel';
+import {
+  MemberRole,
+  bootstrapFirstAdminWithSupabase,
+  checkHasAdminAccount,
+  loadAdminAuditLogs,
+  loadPlatformFromSupabase,
+  logAdminActionToSupabase,
+  resetPasswordWithSupabase,
+  signInAdminWithSupabase,
+  signInWithSupabase,
+  signOutFromSupabase,
+  signUpWithSupabase,
+  subscribeToBankingChanges,
+  syncPlatformChangesToSupabase,
+  updateMemberPasswordWithSupabase,
+} from './lib/bankingService';
+import { isSupabaseConfigured, supabase } from './lib/supabase';
 import { BankingPortal } from './portal/BankingPortal';
 import {
+  AdminAuditLog,
   BankingPortalState,
   MemberRecord,
   PlatformState,
@@ -43,20 +62,126 @@ export default function App() {
   const [notice, setNotice] = useState<string | null>(null);
   const [legalModal, setLegalModal] = useState<'privacy' | 'terms' | null>(null);
   const [platformState, setPlatformState] = useState<PlatformState>(() => loadPlatformState());
+  const [supabaseRole, setSupabaseRole] = useState<MemberRole | null>(null);
+  const [hasSupabaseSession, setHasSupabaseSession] = useState<boolean>(false);
+  const [authInitialized, setAuthInitialized] = useState<boolean>(!isSupabaseConfigured);
+  const [hasAdminAccount, setHasAdminAccount] = useState<boolean | null>(
+    isSupabaseConfigured ? null : false
+  );
+  const [adminEmail, setAdminEmail] = useState<string>('');
+  const [localAdminAuthenticated, setLocalAdminAuthenticated] = useState<boolean>(false);
+  const [localAdminAccount, setLocalAdminAccount] = useState<{
+    email: string;
+    fullName: string;
+    password: string;
+  } | null>(null);
+  const [auditLogs, setAuditLogs] = useState<AdminAuditLog[]>([]);
+  const activeIdRef = useRef<string>(platformState.activeMemberId);
+
+  useEffect(() => {
+    activeIdRef.current = platformState.activeMemberId;
+  }, [platformState.activeMemberId]);
 
   const activeMember: MemberRecord =
     platformState.members.find((m) => m.id === platformState.activeMemberId) ??
     platformState.members[0];
+
+  const refreshFromSupabase = useCallback(async () => {
+    if (!isSupabaseConfigured) return;
+    const loaded = await loadPlatformFromSupabase(activeIdRef.current);
+    if (loaded) {
+      setHasSupabaseSession(true);
+      setSupabaseRole(loaded.role);
+      setPlatformState(loaded.platform);
+      savePlatformState(loaded.platform);
+      const signedInProfile = loaded.platform.members.find(
+        (m) => m.id === loaded.signedInMemberId
+      );
+      if (loaded.role === 'admin') {
+        setAdminEmail(signedInProfile?.profile.email ?? '');
+        const logs = await loadAdminAuditLogs();
+        setAuditLogs(logs);
+      } else {
+        setAuditLogs([]);
+      }
+    }
+  }, []);
+
+  // Live Supabase Auth & Realtime subscription when VITE_SUPABASE_URL/KEY are set
+  useEffect(() => {
+    if (!isSupabaseConfigured || !supabase) return;
+    const client = supabase;
+
+    let mounted = true;
+    const init = async () => {
+      try {
+        const adminExists = await checkHasAdminAccount();
+        if (mounted) {
+          setHasAdminAccount(adminExists);
+        }
+        const {
+          data: { session },
+        } = await client.auth.getSession();
+        if (!mounted) return;
+        if (session?.user) {
+          await refreshFromSupabase();
+        } else {
+          setHasSupabaseSession(false);
+          setSupabaseRole(null);
+          setAdminEmail('');
+        }
+      } finally {
+        if (mounted) {
+          setAuthInitialized(true);
+        }
+      }
+    };
+    void init();
+
+    const {
+      data: { subscription },
+    } = client.auth.onAuthStateChange((_event, session) => {
+      if (!mounted) return;
+      if (session?.user) {
+        void refreshFromSupabase();
+      } else {
+        setHasSupabaseSession(false);
+        setSupabaseRole(null);
+        setAdminEmail('');
+        setAuditLogs([]);
+      }
+    });
+
+    const unsubscribeRealtime = subscribeToBankingChanges(() => {
+      if (mounted) {
+        void refreshFromSupabase();
+      }
+    });
+
+    return () => {
+      mounted = false;
+      subscription.unsubscribe();
+      unsubscribeRealtime();
+    };
+  }, [refreshFromSupabase]);
 
   const updatePlatformState = useCallback(
     (updater: (prev: PlatformState) => PlatformState) => {
       setPlatformState((prev) => {
         const next = updater(prev);
         savePlatformState(next);
+        if (isSupabaseConfigured) {
+          void syncPlatformChangesToSupabase(prev, next).then((err) => {
+            if (err) {
+              setNotice(`Database sync error: ${err}`);
+              void refreshFromSupabase();
+            }
+          });
+        }
         return next;
       });
     },
-    []
+    [refreshFromSupabase]
   );
 
   const updatePortalState = useCallback(
@@ -90,6 +215,30 @@ export default function App() {
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
+
+  const isAdminSessionActive = isSupabaseConfigured
+    ? hasSupabaseSession && supabaseRole === 'admin'
+    : localAdminAuthenticated;
+
+  // Enforce Auth & Admin role guards across Member Portal and Admin Control Center
+  useEffect(() => {
+    if (isSupabaseConfigured && !authInitialized) return;
+
+    if (page === 'admin') {
+      if (!isAdminSessionActive) {
+        navigateTo('admin-login');
+        setNotice(
+          'Please sign in with an authorized administrator account to open the Admin Control Center.'
+        );
+      }
+      return;
+    }
+
+    if (isSupabaseConfigured && isPortalPage(page) && !hasSupabaseSession) {
+      navigateTo('login');
+      setNotice('Please sign in to access your Valtier Member Dashboard.');
+    }
+  }, [page, authInitialized, hasSupabaseSession, isAdminSessionActive, navigateTo]);
 
   const handleUnavailableRoute = useCallback(
     (label: string, path: string) => {
@@ -136,8 +285,23 @@ export default function App() {
   );
 
   const handleLoginSuccess = useCallback(
-    (email: string) => {
+    async (email: string, password: string): Promise<string | null> => {
+      if (isSupabaseConfigured) {
+        const { error } = await signInWithSupabase(email, password);
+        if (error) return error;
+        await refreshFromSupabase();
+        navigateTo('dashboard');
+        setNotice('Signed in to Valtier Digital Banking.');
+        return null;
+      }
+
       const normalizedEmail = email.trim().toLowerCase();
+      const matched = platformState.members.find(
+        (m) => m.profile.email.toLowerCase() === normalizedEmail
+      );
+      if (matched?.memberStatus === 'Suspended') {
+        return 'Your account is currently suspended. Please contact Valtier support.';
+      }
       updatePlatformState((prev) => {
         const existing = prev.members.find(
           (m) => m.profile.email.toLowerCase() === normalizedEmail
@@ -170,14 +334,32 @@ export default function App() {
       });
       navigateTo('dashboard');
       setNotice('Signed in to Valtier Digital Banking.');
+      return null;
     },
-    [navigateTo, updatePlatformState]
+    [navigateTo, platformState.members, refreshFromSupabase, updatePlatformState]
   );
 
   const handleSignupSuccess = useCallback(
-    (payload: SignupPayload) => {
-      const now = formatNow();
+    async (payload: SignupPayload): Promise<string | null> => {
       const fullName = `${payload.firstName} ${payload.lastName}`.trim();
+
+      if (isSupabaseConfigured) {
+        const { error, requiresEmailConfirmation } = await signUpWithSupabase(payload);
+        if (error) return error;
+        if (requiresEmailConfirmation) {
+          navigateTo('login');
+          setNotice(
+            `Account created for ${payload.email}. Please verify your email before logging in.`
+          );
+          return null;
+        }
+        await refreshFromSupabase();
+        navigateTo('dashboard');
+        setNotice(`Welcome, ${fullName}! Your Valtier account is active.`);
+        return null;
+      }
+
+      const now = formatNow();
       const id = `mem-${Date.now()}`;
       const suffix = Math.floor(100000 + Math.random() * 900000).toString();
       const accNum1 = `1000${suffix}`;
@@ -263,12 +445,145 @@ export default function App() {
       }));
       navigateTo('dashboard');
       setNotice(`Welcome, ${fullName}! Your Valtier account is active.`);
+      return null;
     },
-    [navigateTo, updatePlatformState]
+    [navigateTo, refreshFromSupabase, updatePlatformState]
   );
 
+  const handleResetPassword = useCallback(async (email: string): Promise<string | null> => {
+    if (!isSupabaseConfigured) return null;
+    const { error } = await resetPasswordWithSupabase(email);
+    return error;
+  }, []);
+
+  const handleUpdatePassword = useCallback(
+    async (newPassword: string): Promise<string | null> => {
+      if (!isSupabaseConfigured) return null;
+      const { error } = await updateMemberPasswordWithSupabase(newPassword);
+      return error;
+    },
+    []
+  );
+
+  const handleLogAdminAction = useCallback(
+    (action: string, targetMemberId: string | null, details: Record<string, unknown> = {}) => {
+      const actor = adminEmail || 'admin@valtierfingroup.com';
+      const entry: AdminAuditLog = {
+        id: `aud-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        adminEmail: actor,
+        action,
+        targetMemberId,
+        details,
+        createdAt: new Date().toISOString(),
+      };
+      setAuditLogs((prev) => [entry, ...prev].slice(0, 100));
+      if (isSupabaseConfigured) {
+        void logAdminActionToSupabase(action, targetMemberId, details);
+      }
+    },
+    [adminEmail]
+  );
+
+  const handleAdminLogin = useCallback(
+    async (email: string, password: string): Promise<string | null> => {
+      if (isSupabaseConfigured) {
+        const res = await signInAdminWithSupabase(email, password);
+        if (res.error) return res.error;
+        setAdminEmail(res.adminEmail || email);
+        setHasAdminAccount(true);
+        await refreshFromSupabase();
+        navigateTo('admin');
+        setNotice('Administrator session verified.');
+        return null;
+      }
+
+      if (!localAdminAccount) {
+        return 'No local administrator has been initialized yet. Create your first admin account below.';
+      }
+      if (
+        localAdminAccount.email.toLowerCase() !== email.trim().toLowerCase() ||
+        localAdminAccount.password !== password
+      ) {
+        return 'Invalid administrator email or password.';
+      }
+      setLocalAdminAuthenticated(true);
+      setAdminEmail(localAdminAccount.email);
+      handleLogAdminAction('ADMIN_LOGIN', null, { mode: 'preview' });
+      navigateTo('admin');
+      setNotice('Signed in to Valtier Admin Control Center.');
+      return null;
+    },
+    [handleLogAdminAction, localAdminAccount, navigateTo, refreshFromSupabase]
+  );
+
+  const handleAdminBootstrap = useCallback(
+    async (
+      payload: AdminBootstrapPayload
+    ): Promise<{ error: string | null; requiresEmailConfirmation?: boolean }> => {
+      if (isSupabaseConfigured) {
+        const res = await bootstrapFirstAdminWithSupabase(payload);
+        if (res.error) return { error: res.error };
+        setHasAdminAccount(true);
+        if (res.requiresEmailConfirmation) {
+          return { error: null, requiresEmailConfirmation: true };
+        }
+        setAdminEmail(payload.email);
+        await refreshFromSupabase();
+        navigateTo('admin');
+        setNotice(`Administrator ${payload.fullName} initialized and signed in.`);
+        return { error: null };
+      }
+
+      setLocalAdminAccount({
+        email: payload.email,
+        fullName: payload.fullName,
+        password: payload.password,
+      });
+      setHasAdminAccount(true);
+      setLocalAdminAuthenticated(true);
+      setAdminEmail(payload.email);
+      setAuditLogs((prev) => [
+        {
+          id: `aud-${Date.now()}`,
+          adminEmail: payload.email,
+          action: 'ADMIN_BOOTSTRAP',
+          targetMemberId: null,
+          details: { fullName: payload.fullName },
+          createdAt: new Date().toISOString(),
+        },
+        ...prev,
+      ]);
+      navigateTo('admin');
+      setNotice(`Administrator ${payload.fullName} created and signed in.`);
+      return { error: null };
+    },
+    [navigateTo, refreshFromSupabase]
+  );
+
+  const handleAdminLogout = useCallback(() => {
+    if (isSupabaseConfigured) {
+      void signOutFromSupabase();
+      setHasSupabaseSession(false);
+      setSupabaseRole(null);
+      setAdminEmail('');
+      setAuditLogs([]);
+    } else {
+      setLocalAdminAuthenticated(false);
+    }
+    navigateTo('admin-login');
+    setNotice('Signed out of the Admin Control Center.');
+  }, [navigateTo]);
+
   const handleLogout = useCallback(() => {
-    updatePortalState((prev) => ({ ...prev, isAuthenticated: false }));
+    if (isSupabaseConfigured) {
+      void signOutFromSupabase();
+      setHasSupabaseSession(false);
+      setSupabaseRole(null);
+      setAdminEmail('');
+      setAuditLogs([]);
+    } else {
+      updatePortalState((prev) => ({ ...prev, isAuthenticated: false }));
+    }
     navigateTo('login');
     setNotice('You have been signed out securely.');
   }, [navigateTo, updatePortalState]);
@@ -318,14 +633,30 @@ export default function App() {
       }`}
     >
       {showAdmin ? (
-        <AdminPanel
-          platform={platformState}
-          onChangePlatform={updatePlatformState}
-          isDark={isDark}
-          onToggleTheme={toggleTheme}
-          onNavigate={navigateTo}
-          onToast={setNotice}
-        />
+        page === 'admin-login' || !isAdminSessionActive ? (
+          <AdminLoginPage
+            isDark={isDark}
+            isSupabaseMode={isSupabaseConfigured}
+            hasAdminAccount={hasAdminAccount}
+            onToggleTheme={toggleTheme}
+            onNavigate={navigateTo}
+            onAdminLogin={handleAdminLogin}
+            onAdminBootstrap={handleAdminBootstrap}
+          />
+        ) : (
+          <AdminPanel
+            platform={platformState}
+            onChangePlatform={updatePlatformState}
+            isDark={isDark}
+            onToggleTheme={toggleTheme}
+            onNavigate={navigateTo}
+            onToast={setNotice}
+            adminEmail={adminEmail}
+            auditLogs={auditLogs}
+            onAdminLogout={handleAdminLogout}
+            onLogAdminAction={handleLogAdminAction}
+          />
+        )
       ) : showPortal ? (
         <BankingPortal
           activePage={page}
@@ -338,6 +669,7 @@ export default function App() {
           onNavigate={navigateTo}
           onLogout={handleLogout}
           onToast={setNotice}
+          onUpdatePassword={handleUpdatePassword}
         />
       ) : showAuth ? (
         page === 'login' ? (
@@ -347,6 +679,7 @@ export default function App() {
             onToggleTheme={toggleTheme}
             onNavigate={navigateTo}
             onLoginSuccess={handleLoginSuccess}
+            onResetPassword={handleResetPassword}
           />
         ) : (
           <SignupPage

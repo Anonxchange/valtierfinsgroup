@@ -1,0 +1,884 @@
+import {
+  AdminAuditLog,
+  BankAccount,
+  BankTransaction,
+  MemberAccountStatus,
+  MemberRecord,
+  PlatformState,
+  PortalNotification,
+  SupportTicket,
+  TransactionStatus,
+  TransactionType,
+  UserRole,
+  VirtualCard,
+} from '../types/banking';
+import { isSupabaseConfigured, supabase } from './supabase';
+
+export type MemberRole = UserRole;
+
+interface ProfileRow {
+  id: string;
+  auth_user_id: string | null;
+  role: MemberRole;
+  member_status: MemberAccountStatus;
+  first_name: string;
+  last_name: string;
+  full_name: string;
+  username: string;
+  email: string;
+  phone: string;
+  address_line1: string;
+  address_line2: string;
+  city: string;
+  state: string;
+  zip_code: string;
+  country: string;
+  date_of_birth: string;
+  client_number: string;
+  transfer_pin: string;
+  daily_limit: number | string;
+  primary_account_id: string | null;
+  kyc_status: 'Approved' | 'Pending Review' | 'Action Required';
+  kyc_approved_date: string;
+  kyc_ssn: string;
+  kyc_front_file: string;
+  kyc_back_file: string;
+  created_at: string;
+}
+
+interface AccountRow {
+  id: string;
+  member_id: string;
+  name: string;
+  type: BankAccount['type'];
+  account_number: string;
+  masked_number: string;
+  routing_number: string;
+  iban: string;
+  swift: string;
+  balance: number | string;
+  status: BankAccount['status'];
+  opened_at: string;
+}
+
+interface TransactionRow {
+  id: string;
+  member_id: string;
+  account_id: string | null;
+  type: TransactionType;
+  amount: number | string;
+  status: TransactionStatus;
+  category: string;
+  date_label: string;
+  date_short: string;
+  description: string;
+  from_account: string | null;
+  to_account: string | null;
+  sender_email: string | null;
+  recipient_email: string | null;
+  bank_name: string | null;
+  reference: string | null;
+}
+
+interface CardRow {
+  id: string;
+  member_id: string;
+  account_id: string | null;
+  network: VirtualCard['network'];
+  card_number: string;
+  expiry: string;
+  cvv: string;
+  account_number: string;
+  holder_name: string;
+  daily_limit: number | string;
+  balance: number | string;
+  status: VirtualCard['status'];
+  requested_at: string;
+  label: string;
+}
+
+interface NotificationRow {
+  id: string;
+  member_id: string;
+  title: string;
+  message: string;
+  date_label: string;
+  read: boolean;
+}
+
+interface TicketRow {
+  id: string;
+  member_id: string;
+  name: string;
+  email: string;
+  phone: string;
+  category: string;
+  priority: SupportTicket['priority'];
+  subject: string;
+  message: string;
+  status: SupportTicket['status'];
+  admin_reply: string | null;
+  created_at_label: string;
+}
+
+function toNumber(v: number | string | null | undefined): number {
+  const n = Number(v ?? 0);
+  return Number.isFinite(n) ? n : 0;
+}
+
+function mapProfileToRow(m: MemberRecord): Omit<ProfileRow, 'auth_user_id' | 'created_at'> {
+  return {
+    id: m.id,
+    role: m.role ?? 'member',
+    member_status: m.memberStatus,
+    first_name: m.profile.firstName,
+    last_name: m.profile.lastName,
+    full_name: m.profile.fullName,
+    username: m.profile.username,
+    email: m.profile.email,
+    phone: m.profile.phone,
+    address_line1: m.profile.addressLine1,
+    address_line2: m.profile.addressLine2,
+    city: m.profile.city,
+    state: m.profile.state,
+    zip_code: m.profile.zipCode,
+    country: m.profile.country,
+    date_of_birth: m.profile.dateOfBirth,
+    client_number: m.profile.clientNumber,
+    transfer_pin: m.profile.transferPin,
+    daily_limit: m.dailyLimit,
+    primary_account_id: m.primaryAccountId || m.accounts[0]?.id || null,
+    kyc_status: m.kyc.status,
+    kyc_approved_date: m.kyc.approvedDate,
+    kyc_ssn: m.kyc.ssn,
+    kyc_front_file: m.kyc.frontFileName,
+    kyc_back_file: m.kyc.backFileName,
+  };
+}
+
+function mapAccountToRow(memberId: string, a: BankAccount): AccountRow {
+  return {
+    id: a.id,
+    member_id: memberId,
+    name: a.name,
+    type: a.type,
+    account_number: a.accountNumber,
+    masked_number: a.maskedNumber,
+    routing_number: a.routingNumber,
+    iban: a.iban,
+    swift: a.swift,
+    balance: a.balance,
+    status: a.status,
+    opened_at: a.openedAt,
+  };
+}
+
+function mapTransactionToRow(memberId: string, t: BankTransaction): TransactionRow {
+  return {
+    id: t.id,
+    member_id: memberId,
+    account_id: t.accountId || null,
+    type: t.type,
+    amount: t.amount,
+    status: t.status,
+    category: t.category,
+    date_label: t.date,
+    date_short: t.dateShort,
+    description: t.description,
+    from_account: t.fromAccount ?? null,
+    to_account: t.toAccount ?? null,
+    sender_email: t.senderEmail ?? null,
+    recipient_email: t.recipientEmail ?? null,
+    bank_name: t.bankName ?? null,
+    reference: t.reference ?? null,
+  };
+}
+
+function mapCardToRow(memberId: string, c: VirtualCard): CardRow {
+  return {
+    id: c.id,
+    member_id: memberId,
+    account_id: c.accountId || null,
+    network: c.network,
+    card_number: c.cardNumber,
+    expiry: c.expiry,
+    cvv: c.cvv,
+    account_number: c.accountNumber,
+    holder_name: c.holderName,
+    daily_limit: c.dailyLimit,
+    balance: c.balance,
+    status: c.status,
+    requested_at: c.requestedAt,
+    label: c.label,
+  };
+}
+
+function mapNotificationToRow(memberId: string, n: PortalNotification): NotificationRow {
+  return {
+    id: n.id,
+    member_id: memberId,
+    title: n.title,
+    message: n.message,
+    date_label: n.date,
+    read: n.read,
+  };
+}
+
+function mapTicketToRow(memberId: string, t: SupportTicket): TicketRow {
+  return {
+    id: t.id,
+    member_id: memberId,
+    name: t.name,
+    email: t.email,
+    phone: t.phone,
+    category: t.category,
+    priority: t.priority,
+    subject: t.subject,
+    message: t.message,
+    status: t.status,
+    admin_reply: t.adminReply ?? null,
+    created_at_label: t.createdAt,
+  };
+}
+
+export async function signInWithSupabase(
+  email: string,
+  password: string
+): Promise<{ error: string | null }> {
+  if (!supabase) return { error: null };
+  const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+  if (error) return { error: error.message };
+
+  if (data.user) {
+    const { data: profile } = await supabase
+      .from('profiles')
+      .select('member_status')
+      .eq('auth_user_id', data.user.id)
+      .maybeSingle();
+    if (profile?.member_status === 'Suspended') {
+      await supabase.auth.signOut();
+      return {
+        error: 'Your account is currently suspended. Please contact Valtier support.',
+      };
+    }
+  }
+  return { error: null };
+}
+
+export async function checkHasAdminAccount(): Promise<boolean | null> {
+  if (!supabase || !isSupabaseConfigured) return null;
+  const { data, error } = await supabase.rpc('has_admin_account');
+  if (error) return null;
+  return Boolean(data);
+}
+
+export async function signInAdminWithSupabase(
+  email: string,
+  password: string
+): Promise<{ error: string | null; adminEmail?: string }> {
+  if (!supabase) return { error: null, adminEmail: email };
+
+  const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+  if (error || !data.user) {
+    return { error: error ? error.message : 'Invalid administrator credentials.' };
+  }
+
+  const { data: verified, error: rpcError } = await supabase.rpc('verify_admin_access');
+  const result = verified as {
+    is_admin?: boolean;
+    reason?: string;
+    email?: string;
+  } | null;
+
+  if (rpcError || !result?.is_admin) {
+    await supabase.auth.signOut();
+    return {
+      error:
+        rpcError?.message ||
+        result?.reason ||
+        'Access denied. This account does not have active administrator privileges.',
+    };
+  }
+
+  return { error: null, adminEmail: result.email || email };
+}
+
+export async function bootstrapFirstAdminWithSupabase(payload: {
+  fullName: string;
+  email: string;
+  password: string;
+}): Promise<{ error: string | null; requiresEmailConfirmation: boolean }> {
+  if (!supabase) return { error: null, requiresEmailConfirmation: false };
+
+  const parts = payload.fullName.trim().split(/\s+/);
+  const firstName = parts[0] || 'Valtier';
+  const lastName = parts.slice(1).join(' ') || 'Admin';
+  const username = payload.email
+    .split('@')[0]
+    .toLowerCase()
+    .replace(/[^a-z0-9_]/g, '');
+
+  const { data, error } = await supabase.auth.signUp({
+    email: payload.email,
+    password: payload.password,
+    options: {
+      data: {
+        first_name: firstName,
+        last_name: lastName,
+        username: username || 'valtier_admin',
+        requested_admin_bootstrap: true,
+      },
+    },
+  });
+
+  if (error) {
+    return { error: error.message, requiresEmailConfirmation: false };
+  }
+
+  if (!data.session) {
+    return { error: null, requiresEmailConfirmation: true };
+  }
+
+  // Ensure promotion if trigger did not already promote, then verify admin access
+  const { error: bootErr } = await supabase.rpc('bootstrap_first_admin');
+  if (bootErr && !bootErr.message.includes('already exists')) {
+    return { error: bootErr.message, requiresEmailConfirmation: false };
+  }
+
+  const { data: verified, error: verifyErr } = await supabase.rpc('verify_admin_access');
+  const result = verified as { is_admin?: boolean; reason?: string } | null;
+  if (verifyErr || !result?.is_admin) {
+    await supabase.auth.signOut();
+    return {
+      error:
+        verifyErr?.message ||
+        result?.reason ||
+        'Administrator verification failed. An admin may already exist.',
+      requiresEmailConfirmation: false,
+    };
+  }
+
+  return { error: null, requiresEmailConfirmation: false };
+}
+
+export async function signUpWithSupabase(payload: {
+  firstName: string;
+  lastName: string;
+  username: string;
+  email: string;
+  password: string;
+}): Promise<{ error: string | null; requiresEmailConfirmation: boolean }> {
+  if (!supabase) return { error: null, requiresEmailConfirmation: false };
+  const { data, error } = await supabase.auth.signUp({
+    email: payload.email,
+    password: payload.password,
+    options: {
+      data: {
+        first_name: payload.firstName,
+        last_name: payload.lastName,
+        username: payload.username,
+      },
+    },
+  });
+  if (error) {
+    return { error: error.message, requiresEmailConfirmation: false };
+  }
+  return {
+    error: null,
+    requiresEmailConfirmation: !data.session,
+  };
+}
+
+export async function resetPasswordWithSupabase(
+  email: string
+): Promise<{ error: string | null }> {
+  if (!supabase) return { error: null };
+  const { error } = await supabase.auth.resetPasswordForEmail(email, {
+    redirectTo: `${window.location.origin}/#/login`,
+  });
+  return { error: error ? error.message : null };
+}
+
+export async function updateMemberPasswordWithSupabase(
+  newPassword: string
+): Promise<{ error: string | null }> {
+  if (!supabase || !isSupabaseConfigured) return { error: null };
+  const { error } = await supabase.auth.updateUser({ password: newPassword });
+  return { error: error ? error.message : null };
+}
+
+export async function signOutFromSupabase(): Promise<void> {
+  if (!supabase) return;
+  await supabase.auth.signOut();
+}
+
+interface AuditLogRow {
+  id: string;
+  admin_email: string;
+  action: string;
+  target_member_id: string | null;
+  details: string | null;
+  created_at: string;
+}
+
+export async function loadAdminAuditLogs(): Promise<AdminAuditLog[]> {
+  if (!supabase || !isSupabaseConfigured) return [];
+  const { data, error } = await supabase
+    .from('admin_audit_logs')
+    .select('id, admin_email, action, target_member_id, details, created_at')
+    .order('created_at', { ascending: false })
+    .limit(100);
+  if (error || !data) return [];
+  return (data as AuditLogRow[]).map((r) => {
+    let parsed: Record<string, unknown> = {};
+    if (r.details) {
+      try {
+        const obj = JSON.parse(r.details);
+        if (obj && typeof obj === 'object' && !Array.isArray(obj)) {
+          parsed = obj as Record<string, unknown>;
+        } else {
+          parsed = { note: r.details };
+        }
+      } catch {
+        parsed = { note: r.details };
+      }
+    }
+    return {
+      id: r.id,
+      adminEmail: r.admin_email,
+      action: r.action,
+      targetMemberId: r.target_member_id,
+      details: parsed,
+      createdAt: r.created_at,
+    };
+  });
+}
+
+export async function logAdminActionToSupabase(
+  action: string,
+  targetMemberId: string | null,
+  details: Record<string, unknown> = {}
+): Promise<void> {
+  if (!supabase || !isSupabaseConfigured) return;
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+  if (!session?.user) return;
+
+  const summary = Object.entries(details)
+    .map(([k, v]) => `${k}: ${String(v)}`)
+    .join(' · ');
+
+  await supabase.from('admin_audit_logs').insert({
+    admin_email: session.user.email ?? 'admin@valtierfingroup.com',
+    action,
+    target_member_id: targetMemberId,
+    details: summary,
+  });
+}
+
+export interface LoadedSupabasePlatform {
+  platform: PlatformState;
+  role: MemberRole;
+  signedInMemberId: string;
+}
+
+export async function loadPlatformFromSupabase(
+  preferredActiveId?: string
+): Promise<LoadedSupabasePlatform | null> {
+  if (!supabase || !isSupabaseConfigured) return null;
+
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+  if (!session?.user) return null;
+
+  const [
+    profilesRes,
+    accountsRes,
+    transactionsRes,
+    cardsRes,
+    notificationsRes,
+    ticketsRes,
+  ] = await Promise.all([
+    supabase.from('profiles').select('*').order('created_at', { ascending: false }),
+    supabase.from('bank_accounts').select('*').order('created_at', { ascending: true }),
+    supabase.from('transactions').select('*').order('created_at', { ascending: false }),
+    supabase.from('virtual_cards').select('*').order('created_at', { ascending: false }),
+    supabase.from('notifications').select('*').order('created_at', { ascending: false }),
+    supabase.from('support_tickets').select('*').order('created_at', { ascending: false }),
+  ]);
+
+  if (profilesRes.error || !profilesRes.data || profilesRes.data.length === 0) {
+    return null;
+  }
+
+  const profiles = profilesRes.data as ProfileRow[];
+  const accounts = (accountsRes.data ?? []) as AccountRow[];
+  const transactions = (transactionsRes.data ?? []) as TransactionRow[];
+  const cards = (cardsRes.data ?? []) as CardRow[];
+  const notifications = (notificationsRes.data ?? []) as NotificationRow[];
+  const tickets = (ticketsRes.data ?? []) as TicketRow[];
+
+  const ownProfile =
+    profiles.find((p) => p.auth_user_id === session.user.id) ??
+    profiles.find((p) => p.email.toLowerCase() === (session.user.email ?? '').toLowerCase()) ??
+    profiles[0];
+
+  const members: MemberRecord[] = profiles.map((p) => {
+    const memberAccounts: BankAccount[] = accounts
+      .filter((a) => a.member_id === p.id)
+      .map((a) => ({
+        id: a.id,
+        name: a.name,
+        type: a.type,
+        accountNumber: a.account_number,
+        maskedNumber: a.masked_number,
+        routingNumber: a.routing_number,
+        iban: a.iban,
+        swift: a.swift,
+        balance: toNumber(a.balance),
+        status: a.status,
+        openedAt: a.opened_at,
+      }));
+
+    const memberTransactions: BankTransaction[] = transactions
+      .filter((t) => t.member_id === p.id)
+      .map((t) => ({
+        id: t.id,
+        type: t.type,
+        amount: toNumber(t.amount),
+        status: t.status,
+        category: t.category,
+        date: t.date_label,
+        dateShort: t.date_short,
+        description: t.description,
+        accountId: t.account_id ?? memberAccounts[0]?.id ?? '',
+        fromAccount: t.from_account ?? undefined,
+        toAccount: t.to_account ?? undefined,
+        senderEmail: t.sender_email ?? undefined,
+        recipientEmail: t.recipient_email ?? undefined,
+        bankName: t.bank_name ?? undefined,
+        reference: t.reference ?? undefined,
+      }));
+
+    const memberCards: VirtualCard[] = cards
+      .filter((c) => c.member_id === p.id)
+      .map((c) => ({
+        id: c.id,
+        network: c.network,
+        cardNumber: c.card_number,
+        expiry: c.expiry,
+        cvv: c.cvv,
+        accountNumber: c.account_number,
+        accountId: c.account_id ?? memberAccounts[0]?.id ?? '',
+        holderName: c.holder_name,
+        dailyLimit: toNumber(c.daily_limit),
+        balance: toNumber(c.balance),
+        status: c.status,
+        requestedAt: c.requested_at,
+        label: c.label,
+      }));
+
+    const memberNotifications: PortalNotification[] = notifications
+      .filter((n) => n.member_id === p.id)
+      .map((n) => ({
+        id: n.id,
+        title: n.title,
+        message: n.message,
+        date: n.date_label,
+        read: Boolean(n.read),
+      }));
+
+    const memberTickets: SupportTicket[] = tickets
+      .filter((t) => t.member_id === p.id)
+      .map((t) => ({
+        id: t.id,
+        name: t.name,
+        email: t.email,
+        phone: t.phone,
+        category: t.category,
+        priority: t.priority,
+        subject: t.subject,
+        message: t.message,
+        status: t.status,
+        createdAt: t.created_at_label,
+        adminReply: t.admin_reply ?? undefined,
+      }));
+
+    return {
+      id: p.id,
+      role: p.role,
+      memberStatus: p.member_status,
+      createdAt: p.created_at?.slice(0, 10) ?? new Date().toISOString().slice(0, 10),
+      isAuthenticated: true,
+      dailyLimit: toNumber(p.daily_limit),
+      primaryAccountId: p.primary_account_id ?? memberAccounts[0]?.id ?? '',
+      profile: {
+        firstName: p.first_name,
+        lastName: p.last_name,
+        fullName: p.full_name,
+        username: p.username,
+        email: p.email,
+        phone: p.phone,
+        addressLine1: p.address_line1,
+        addressLine2: p.address_line2,
+        city: p.city,
+        state: p.state,
+        zipCode: p.zip_code,
+        country: p.country,
+        dateOfBirth: p.date_of_birth,
+        clientNumber: p.client_number,
+        transferPin: p.transfer_pin,
+      },
+      accounts: memberAccounts,
+      transactions: memberTransactions,
+      cards: memberCards,
+      notifications: memberNotifications,
+      tickets: memberTickets,
+      kyc: {
+        status: p.kyc_status,
+        approvedDate: p.kyc_approved_date,
+        ssn: p.kyc_ssn,
+        frontFileName: p.kyc_front_file,
+        backFileName: p.kyc_back_file,
+      },
+    };
+  });
+
+  const activeMemberId =
+    preferredActiveId && members.some((m) => m.id === preferredActiveId)
+      ? preferredActiveId
+      : ownProfile.id;
+
+  return {
+    platform: {
+      members,
+      activeMemberId,
+    },
+    role: ownProfile.role,
+    signedInMemberId: ownProfile.id,
+  };
+}
+
+/**
+ * Surgically persists diffs between previous and next PlatformState into Supabase.
+ * Runs only when Supabase is configured and a valid authenticated session is active.
+ */
+export async function syncPlatformChangesToSupabase(
+  prev: PlatformState,
+  next: PlatformState
+): Promise<string | null> {
+  if (!supabase || !isSupabaseConfigured) return null;
+
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+  if (!session?.user) return null;
+
+  try {
+    const prevMap = new Map(prev.members.map((m) => [m.id, m]));
+    const nextMap = new Map(next.members.map((m) => [m.id, m]));
+
+    // 1. Deleted members (cascades accounts/transactions/cards/notifications/tickets in Postgres)
+    for (const prevMember of prev.members) {
+      if (!nextMap.has(prevMember.id)) {
+        const { error } = await supabase
+          .from('profiles')
+          .delete()
+          .eq('id', prevMember.id);
+        if (error) return error.message;
+      }
+    }
+
+    // 2. Added or modified members
+    for (const nextMember of next.members) {
+      const prevMember = prevMap.get(nextMember.id);
+
+      // Profile & KYC diff
+      if (
+        !prevMember ||
+        JSON.stringify(mapProfileToRow(prevMember)) !==
+          JSON.stringify(mapProfileToRow(nextMember))
+      ) {
+        const row = mapProfileToRow(nextMember);
+        if (!prevMember) {
+          const { error } = await supabase.from('profiles').insert(row);
+          if (error) return error.message;
+        } else {
+          const { error } = await supabase
+            .from('profiles')
+            .update(row)
+            .eq('id', nextMember.id);
+          if (error) return error.message;
+        }
+      }
+
+      // Bank accounts diff
+      const prevAccMap = new Map((prevMember?.accounts ?? []).map((a) => [a.id, a]));
+      const nextAccMap = new Map(nextMember.accounts.map((a) => [a.id, a]));
+      const accUpserts: AccountRow[] = [];
+      for (const acc of nextMember.accounts) {
+        const prevAcc = prevAccMap.get(acc.id);
+        if (!prevAcc || JSON.stringify(prevAcc) !== JSON.stringify(acc)) {
+          accUpserts.push(mapAccountToRow(nextMember.id, acc));
+        }
+      }
+      if (accUpserts.length > 0) {
+        const { error } = await supabase
+          .from('bank_accounts')
+          .upsert(accUpserts, { onConflict: 'id' });
+        if (error) return error.message;
+      }
+      for (const prevAcc of prevMember?.accounts ?? []) {
+        if (!nextAccMap.has(prevAcc.id)) {
+          const { error } = await supabase
+            .from('bank_accounts')
+            .delete()
+            .eq('id', prevAcc.id);
+          if (error) return error.message;
+        }
+      }
+
+      // Transactions diff
+      const prevTxMap = new Map((prevMember?.transactions ?? []).map((t) => [t.id, t]));
+      const nextTxMap = new Map(nextMember.transactions.map((t) => [t.id, t]));
+      const txUpserts: TransactionRow[] = [];
+      for (const tx of nextMember.transactions) {
+        const prevTx = prevTxMap.get(tx.id);
+        if (!prevTx || JSON.stringify(prevTx) !== JSON.stringify(tx)) {
+          txUpserts.push(mapTransactionToRow(nextMember.id, tx));
+        }
+      }
+      if (txUpserts.length > 0) {
+        const { error } = await supabase
+          .from('transactions')
+          .upsert(txUpserts, { onConflict: 'id' });
+        if (error) return error.message;
+      }
+      for (const prevTx of prevMember?.transactions ?? []) {
+        if (!nextTxMap.has(prevTx.id)) {
+          const { error } = await supabase
+            .from('transactions')
+            .delete()
+            .eq('id', prevTx.id);
+          if (error) return error.message;
+        }
+      }
+
+      // Virtual cards diff
+      const prevCardMap = new Map((prevMember?.cards ?? []).map((c) => [c.id, c]));
+      const nextCardMap = new Map(nextMember.cards.map((c) => [c.id, c]));
+      const cardUpserts: CardRow[] = [];
+      for (const card of nextMember.cards) {
+        const prevCard = prevCardMap.get(card.id);
+        if (!prevCard || JSON.stringify(prevCard) !== JSON.stringify(card)) {
+          cardUpserts.push(mapCardToRow(nextMember.id, card));
+        }
+      }
+      if (cardUpserts.length > 0) {
+        const { error } = await supabase
+          .from('virtual_cards')
+          .upsert(cardUpserts, { onConflict: 'id' });
+        if (error) return error.message;
+      }
+      for (const prevCard of prevMember?.cards ?? []) {
+        if (!nextCardMap.has(prevCard.id)) {
+          const { error } = await supabase
+            .from('virtual_cards')
+            .delete()
+            .eq('id', prevCard.id);
+          if (error) return error.message;
+        }
+      }
+
+      // Notifications diff
+      const prevNotifMap = new Map((prevMember?.notifications ?? []).map((n) => [n.id, n]));
+      const nextNotifMap = new Map(nextMember.notifications.map((n) => [n.id, n]));
+      const notifUpserts: NotificationRow[] = [];
+      for (const n of nextMember.notifications) {
+        const prevN = prevNotifMap.get(n.id);
+        if (!prevN || JSON.stringify(prevN) !== JSON.stringify(n)) {
+          notifUpserts.push(mapNotificationToRow(nextMember.id, n));
+        }
+      }
+      if (notifUpserts.length > 0) {
+        const { error } = await supabase
+          .from('notifications')
+          .upsert(notifUpserts, { onConflict: 'id' });
+        if (error) return error.message;
+      }
+      for (const prevN of prevMember?.notifications ?? []) {
+        if (!nextNotifMap.has(prevN.id)) {
+          const { error } = await supabase
+            .from('notifications')
+            .delete()
+            .eq('id', prevN.id);
+          if (error) return error.message;
+        }
+      }
+
+      // Support tickets diff
+      const prevTicketMap = new Map((prevMember?.tickets ?? []).map((t) => [t.id, t]));
+      const nextTicketMap = new Map(nextMember.tickets.map((t) => [t.id, t]));
+      const ticketUpserts: TicketRow[] = [];
+      for (const t of nextMember.tickets) {
+        const prevT = prevTicketMap.get(t.id);
+        if (!prevT || JSON.stringify(prevT) !== JSON.stringify(t)) {
+          ticketUpserts.push(mapTicketToRow(nextMember.id, t));
+        }
+      }
+      if (ticketUpserts.length > 0) {
+        const { error } = await supabase
+          .from('support_tickets')
+          .upsert(ticketUpserts, { onConflict: 'id' });
+        if (error) return error.message;
+      }
+      for (const prevT of prevMember?.tickets ?? []) {
+        if (!nextTicketMap.has(prevT.id)) {
+          const { error } = await supabase
+            .from('support_tickets')
+            .delete()
+            .eq('id', prevT.id);
+          if (error) return error.message;
+        }
+      }
+    }
+
+    return null;
+  } catch (err) {
+    return err instanceof Error ? err.message : 'Failed to sync changes to Supabase.';
+  }
+}
+
+export function subscribeToBankingChanges(onChange: () => void): () => void {
+  if (!supabase || !isSupabaseConfigured) return () => {};
+  const client = supabase;
+
+  const tables = [
+    'profiles',
+    'bank_accounts',
+    'transactions',
+    'virtual_cards',
+    'notifications',
+    'support_tickets',
+    'admin_audit_logs',
+  ] as const;
+
+  let channel = client.channel('valtier-banking-live');
+  for (const table of tables) {
+    channel = channel.on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table },
+      () => {
+        onChange();
+      }
+    );
+  }
+
+  channel.subscribe();
+
+  return () => {
+    void client.removeChannel(channel);
+  };
+}

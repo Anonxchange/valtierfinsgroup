@@ -23,7 +23,7 @@ export type PortalPageId =
   | 'profile'
   | 'support';
 
-export type AdminPageId = 'admin';
+export type AdminPageId = 'admin' | 'admin-login';
 
 export type PageId = MarketingPageId | AuthPageId | PortalPageId | AdminPageId;
 
@@ -58,7 +58,7 @@ export function isAuthPage(page: PageId): page is AuthPageId {
 }
 
 export function isAdminPage(page: PageId): page is AdminPageId {
-  return page === 'admin';
+  return page === 'admin' || page === 'admin-login';
 }
 
 export const PAGE_HASH: Record<PageId, string> = {
@@ -84,6 +84,7 @@ export const PAGE_HASH: Record<PageId, string> = {
   profile: '#/profile',
   support: '#/support',
   admin: '#/admin',
+  'admin-login': '#/admin-login',
 };
 
 export const PAGE_TITLES: Record<PageId, string> = {
@@ -109,6 +110,7 @@ export const PAGE_TITLES: Record<PageId, string> = {
   profile: 'Profile & Security | Valtier Financial Group',
   support: 'Help & Support Center | Valtier Financial Group',
   admin: 'Admin Control Center | Valtier Financial Group',
+  'admin-login': 'Admin Sign In | Valtier Financial Group',
 };
 
 export function mapPathToPage(pathname: string): PageId | null {
@@ -141,6 +143,7 @@ export function mapPathToPage(pathname: string): PageId | null {
   if (normalized === '/notifications') return 'notifications';
   if (normalized === '/profile') return 'profile';
   if (normalized === '/support' || normalized === '/help') return 'support';
+  if (normalized === '/admin-login' || normalized === '/admin/login') return 'admin-login';
   if (normalized === '/admin' || normalized.startsWith('/admin/')) return 'admin';
 
   return null;
