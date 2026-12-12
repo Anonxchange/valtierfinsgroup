@@ -2,6 +2,7 @@ import {
   AdminAuditLog,
   BankAccount,
   BankTransaction,
+  CryptoDepositAddress,
   MemberAccountStatus,
   MemberRecord,
   PlatformState,
@@ -10,7 +11,11 @@ import {
   TransactionStatus,
   TransactionType,
   UserRole,
+  VALTIER_ROUTING_NUMBER,
+  VALTIER_SWIFT,
   VirtualCard,
+  deriveDeterministicAccountNumber,
+  formatIbanFromAccount,
 } from '../types/banking';
 import { isSupabaseConfigured, supabase } from './supabase';
 
@@ -58,6 +63,7 @@ interface AccountRow {
   swift: string;
   balance: number | string;
   status: BankAccount['status'];
+  freeze_reason?: string;
   opened_at: string;
 }
 
@@ -78,6 +84,7 @@ interface TransactionRow {
   recipient_email: string | null;
   bank_name: string | null;
   reference: string | null;
+  decline_reason?: string;
 }
 
 interface CardRow {
@@ -95,6 +102,7 @@ interface CardRow {
   status: VirtualCard['status'];
   requested_at: string;
   label: string;
+  decline_reason?: string;
 }
 
 interface NotificationRow {
@@ -119,6 +127,19 @@ interface TicketRow {
   status: SupportTicket['status'];
   admin_reply: string | null;
   created_at_label: string;
+}
+
+interface CryptoAddressRow {
+  id: string;
+  name: string;
+  ticker: string;
+  network: string;
+  address: string;
+  memo_tag: string;
+  min_deposit: number | string;
+  instructions: string;
+  active: boolean;
+  updated_at: string;
 }
 
 function toNumber(v: number | string | null | undefined): number {
@@ -169,6 +190,7 @@ function mapAccountToRow(memberId: string, a: BankAccount): AccountRow {
     swift: a.swift,
     balance: a.balance,
     status: a.status,
+    freeze_reason: a.freezeReason ?? '',
     opened_at: a.openedAt,
   };
 }
@@ -191,6 +213,7 @@ function mapTransactionToRow(memberId: string, t: BankTransaction): TransactionR
     recipient_email: t.recipientEmail ?? null,
     bank_name: t.bankName ?? null,
     reference: t.reference ?? null,
+    decline_reason: t.declineReason ?? '',
   };
 }
 
@@ -210,6 +233,7 @@ function mapCardToRow(memberId: string, c: VirtualCard): CardRow {
     status: c.status,
     requested_at: c.requestedAt,
     label: c.label,
+    decline_reason: c.declineReason ?? '',
   };
 }
 
@@ -238,6 +262,20 @@ function mapTicketToRow(memberId: string, t: SupportTicket): TicketRow {
     status: t.status,
     admin_reply: t.adminReply ?? null,
     created_at_label: t.createdAt,
+  };
+}
+
+function mapCryptoToRow(c: CryptoDepositAddress): Omit<CryptoAddressRow, 'updated_at'> {
+  return {
+    id: c.id,
+    name: c.name,
+    ticker: c.ticker,
+    network: c.network,
+    address: c.address,
+    memo_tag: c.memoTag ?? '',
+    min_deposit: c.minDeposit ?? 0,
+    instructions: c.instructions ?? '',
+    active: c.active,
   };
 }
 
@@ -482,7 +520,7 @@ export async function resetPasswordWithSupabase(
 ): Promise<{ error: string | null }> {
   if (!supabase) return { error: null };
   const { error } = await supabase.auth.resetPasswordForEmail(email, {
-    redirectTo: `${window.location.origin}/#/login`,
+    redirectTo: `${window.location.origin}/login`,
   });
   return { error: error ? formatAuthError(error.message) : null };
 }
@@ -591,6 +629,10 @@ export async function loadPlatformFromSupabase(
       client.from('virtual_cards').select('*').order('created_at', { ascending: false }),
       client.from('notifications').select('*').order('created_at', { ascending: false }),
       client.from('support_tickets').select('*').order('created_at', { ascending: false }),
+      client
+        .from('crypto_deposit_addresses')
+        .select('*')
+        .order('created_at', { ascending: false }),
     ]);
 
   let [
@@ -600,10 +642,16 @@ export async function loadPlatformFromSupabase(
     cardsRes,
     notificationsRes,
     ticketsRes,
+    cryptoRes,
   ] = await fetchAllTables();
 
-  // Self-heal if user existed in Supabase Auth before schema.sql was run or email wasn't linked yet
-  if (!profilesRes.data || profilesRes.data.length === 0) {
+  // Self-heal if user existed in Supabase Auth before schema.sql was run, email wasn't linked yet, or bank accounts are missing
+  const needsProvision =
+    !profilesRes.data ||
+    profilesRes.data.length === 0 ||
+    !accountsRes.data ||
+    accountsRes.data.length === 0;
+  if (needsProvision) {
     try {
       await client.rpc('ensure_own_profile');
       [
@@ -613,11 +661,28 @@ export async function loadPlatformFromSupabase(
         cardsRes,
         notificationsRes,
         ticketsRes,
+        cryptoRes,
       ] = await fetchAllTables();
     } catch {
       // Ignore if RPC has not been installed yet
     }
   }
+
+  const cryptoAddresses: CryptoDepositAddress[] =
+    !cryptoRes.error && Array.isArray(cryptoRes.data)
+      ? (cryptoRes.data as CryptoAddressRow[]).map((c) => ({
+          id: c.id,
+          name: c.name,
+          ticker: c.ticker,
+          network: c.network,
+          address: c.address,
+          memoTag: c.memo_tag || undefined,
+          minDeposit: toNumber(c.min_deposit),
+          instructions: c.instructions || undefined,
+          active: Boolean(c.active),
+          updatedAt: c.updated_at || new Date().toISOString(),
+        }))
+      : [];
 
   if (profilesRes.error || !profilesRes.data || profilesRes.data.length === 0) {
     // Check if the authenticated user is a verified admin before building fallback
@@ -654,6 +719,7 @@ export async function loadPlatformFromSupabase(
     const todayIso = new Date().toISOString().slice(0, 10);
     const fallbackId = `mem-${session.user.id.slice(0, 12)}`;
     const fallbackAccId = `${fallbackId}-a1`;
+    const fallbackAccNum = deriveDeterministicAccountNumber(session.user.id, '40');
 
     const fallbackMember: MemberRecord = {
       id: fallbackId,
@@ -685,11 +751,11 @@ export async function loadPlatformFromSupabase(
           id: fallbackAccId,
           name: 'Savings',
           type: 'Savings',
-          accountNumber: '1000000000',
-          maskedNumber: '**** 0000',
-          routingNumber: '251480576',
-          iban: 'US89 VALT 2514 8057 6000 0000',
-          swift: 'VALTUS33',
+          accountNumber: fallbackAccNum,
+          maskedNumber: `**** ${fallbackAccNum.slice(-4)}`,
+          routingNumber: VALTIER_ROUTING_NUMBER,
+          iban: formatIbanFromAccount(fallbackAccNum),
+          swift: VALTIER_SWIFT,
           balance: 0,
           status: 'Active',
           openedAt: todayIso,
@@ -712,6 +778,7 @@ export async function loadPlatformFromSupabase(
       platform: {
         members: [fallbackMember],
         activeMemberId: fallbackId,
+        cryptoAddresses,
       },
       role: resolvedRole,
       signedInMemberId: fallbackId,
@@ -744,6 +811,7 @@ export async function loadPlatformFromSupabase(
         swift: a.swift,
         balance: toNumber(a.balance),
         status: a.status,
+        freezeReason: a.freeze_reason || undefined,
         openedAt: a.opened_at,
       }));
 
@@ -765,6 +833,7 @@ export async function loadPlatformFromSupabase(
         recipientEmail: t.recipient_email ?? undefined,
         bankName: t.bank_name ?? undefined,
         reference: t.reference ?? undefined,
+        declineReason: t.decline_reason || undefined,
       }));
 
     const memberCards: VirtualCard[] = cards
@@ -783,6 +852,7 @@ export async function loadPlatformFromSupabase(
         status: c.status,
         requestedAt: c.requested_at,
         label: c.label,
+        declineReason: c.decline_reason || undefined,
       }));
 
     const memberNotifications: PortalNotification[] = notifications
@@ -860,6 +930,7 @@ export async function loadPlatformFromSupabase(
     platform: {
       members,
       activeMemberId,
+      cryptoAddresses,
     },
     role: ownProfile.role,
     signedInMemberId: ownProfile.id,
@@ -935,14 +1006,15 @@ export async function syncPlatformChangesToSupabase(
           .upsert(accUpserts, { onConflict: 'id' });
         if (error) return error.message;
       }
-      for (const prevAcc of prevMember?.accounts ?? []) {
-        if (!nextAccMap.has(prevAcc.id)) {
-          const { error } = await supabase
-            .from('bank_accounts')
-            .delete()
-            .eq('id', prevAcc.id);
-          if (error) return error.message;
-        }
+      const removedAccIds = (prevMember?.accounts ?? [])
+        .filter((prevAcc) => !nextAccMap.has(prevAcc.id))
+        .map((prevAcc) => prevAcc.id);
+      if (removedAccIds.length > 0) {
+        const { error } = await supabase
+          .from('bank_accounts')
+          .delete()
+          .in('id', removedAccIds);
+        if (error) return error.message;
       }
 
       // Transactions diff
@@ -961,14 +1033,15 @@ export async function syncPlatformChangesToSupabase(
           .upsert(txUpserts, { onConflict: 'id' });
         if (error) return error.message;
       }
-      for (const prevTx of prevMember?.transactions ?? []) {
-        if (!nextTxMap.has(prevTx.id)) {
-          const { error } = await supabase
-            .from('transactions')
-            .delete()
-            .eq('id', prevTx.id);
-          if (error) return error.message;
-        }
+      const removedTxIds = (prevMember?.transactions ?? [])
+        .filter((prevTx) => !nextTxMap.has(prevTx.id))
+        .map((prevTx) => prevTx.id);
+      if (removedTxIds.length > 0) {
+        const { error } = await supabase
+          .from('transactions')
+          .delete()
+          .in('id', removedTxIds);
+        if (error) return error.message;
       }
 
       // Virtual cards diff
@@ -987,14 +1060,15 @@ export async function syncPlatformChangesToSupabase(
           .upsert(cardUpserts, { onConflict: 'id' });
         if (error) return error.message;
       }
-      for (const prevCard of prevMember?.cards ?? []) {
-        if (!nextCardMap.has(prevCard.id)) {
-          const { error } = await supabase
-            .from('virtual_cards')
-            .delete()
-            .eq('id', prevCard.id);
-          if (error) return error.message;
-        }
+      const removedCardIds = (prevMember?.cards ?? [])
+        .filter((prevCard) => !nextCardMap.has(prevCard.id))
+        .map((prevCard) => prevCard.id);
+      if (removedCardIds.length > 0) {
+        const { error } = await supabase
+          .from('virtual_cards')
+          .delete()
+          .in('id', removedCardIds);
+        if (error) return error.message;
       }
 
       // Notifications diff
@@ -1013,14 +1087,15 @@ export async function syncPlatformChangesToSupabase(
           .upsert(notifUpserts, { onConflict: 'id' });
         if (error) return error.message;
       }
-      for (const prevN of prevMember?.notifications ?? []) {
-        if (!nextNotifMap.has(prevN.id)) {
-          const { error } = await supabase
-            .from('notifications')
-            .delete()
-            .eq('id', prevN.id);
-          if (error) return error.message;
-        }
+      const removedNotifIds = (prevMember?.notifications ?? [])
+        .filter((prevN) => !nextNotifMap.has(prevN.id))
+        .map((prevN) => prevN.id);
+      if (removedNotifIds.length > 0) {
+        const { error } = await supabase
+          .from('notifications')
+          .delete()
+          .in('id', removedNotifIds);
+        if (error) return error.message;
       }
 
       // Support tickets diff
@@ -1039,15 +1114,43 @@ export async function syncPlatformChangesToSupabase(
           .upsert(ticketUpserts, { onConflict: 'id' });
         if (error) return error.message;
       }
-      for (const prevT of prevMember?.tickets ?? []) {
-        if (!nextTicketMap.has(prevT.id)) {
-          const { error } = await supabase
-            .from('support_tickets')
-            .delete()
-            .eq('id', prevT.id);
-          if (error) return error.message;
-        }
+      const removedTicketIds = (prevMember?.tickets ?? [])
+        .filter((prevT) => !nextTicketMap.has(prevT.id))
+        .map((prevT) => prevT.id);
+      if (removedTicketIds.length > 0) {
+        const { error } = await supabase
+          .from('support_tickets')
+          .delete()
+          .in('id', removedTicketIds);
+        if (error) return error.message;
       }
+    }
+
+    // 3. Crypto deposit addresses diff (Admin managed)
+    const prevCryptoMap = new Map((prev.cryptoAddresses ?? []).map((c) => [c.id, c]));
+    const nextCryptoMap = new Map((next.cryptoAddresses ?? []).map((c) => [c.id, c]));
+    const cryptoUpserts: Omit<CryptoAddressRow, 'updated_at'>[] = [];
+    for (const c of next.cryptoAddresses ?? []) {
+      const prevC = prevCryptoMap.get(c.id);
+      if (!prevC || JSON.stringify(prevC) !== JSON.stringify(c)) {
+        cryptoUpserts.push(mapCryptoToRow(c));
+      }
+    }
+    if (cryptoUpserts.length > 0) {
+      const { error } = await supabase
+        .from('crypto_deposit_addresses')
+        .upsert(cryptoUpserts, { onConflict: 'id' });
+      if (error) return error.message;
+    }
+    const removedCryptoIds = (prev.cryptoAddresses ?? [])
+      .filter((prevC) => !nextCryptoMap.has(prevC.id))
+      .map((prevC) => prevC.id);
+    if (removedCryptoIds.length > 0) {
+      const { error } = await supabase
+        .from('crypto_deposit_addresses')
+        .delete()
+        .in('id', removedCryptoIds);
+      if (error) return error.message;
     }
 
     return null;
@@ -1068,6 +1171,7 @@ export function subscribeToBankingChanges(onChange: () => void): () => void {
     'notifications',
     'support_tickets',
     'admin_audit_logs',
+    'crypto_deposit_addresses',
   ] as const;
 
   let channel = client.channel('valtier-banking-live');

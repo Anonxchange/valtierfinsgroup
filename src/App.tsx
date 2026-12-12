@@ -35,7 +35,11 @@ import {
   BankingPortalState,
   MemberRecord,
   PlatformState,
+  VALTIER_ROUTING_NUMBER,
+  VALTIER_SWIFT,
+  formatIbanFromAccount,
   formatNow,
+  generateUniqueAccountNumber,
   loadPlatformState,
   savePlatformState,
 } from './types/banking';
@@ -44,7 +48,7 @@ import {
   isAdminPage,
   isAuthPage,
   isPortalPage,
-  PAGE_HASH,
+  PAGE_PATH,
   PAGE_TITLES,
   PageId,
 } from './types/routes';
@@ -58,7 +62,13 @@ export default function App() {
       return false;
     }
   });
-  const [language, setLanguage] = useState<string>('en');
+  const [language, setLanguage] = useState<string>(() => {
+    try {
+      return localStorage.getItem('valtier_lang') || 'en';
+    } catch {
+      return 'en';
+    }
+  });
   const [notice, setNotice] = useState<string | null>(null);
   const [legalModal, setLegalModal] = useState<'privacy' | 'terms' | null>(null);
   const [platformState, setPlatformState] = useState<PlatformState>(() => loadPlatformState());
@@ -236,12 +246,16 @@ export default function App() {
   const navigateTo = useCallback((next: PageId) => {
     setNotice(null);
     setPage(next);
-    const targetHash = PAGE_HASH[next];
-    if (window.location.hash !== targetHash) {
-      window.location.hash = targetHash;
+    const targetPath = PAGE_PATH[next];
+    if (window.location.pathname !== targetPath || window.location.hash) {
+      window.history.pushState({ page: next }, '', targetPath);
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
+
+  const isMemberSessionActive = isSupabaseConfigured
+    ? hasSupabaseSession
+    : Boolean(activeMember?.isAuthenticated);
 
   const isAdminSessionActive = isSupabaseConfigured
     ? adminVerified || (hasSupabaseSession && supabaseRole === 'admin')
@@ -249,7 +263,7 @@ export default function App() {
 
   const isRolePending = isSupabaseConfigured && hasSupabaseSession && supabaseRole === null && !adminVerified;
 
-  // Enforce Auth & Admin role guards across Member Portal and Admin Control Center
+  // Enforce Auth & Admin role guards AND keep active sessions seamless (Home -> Dashboard without re-login)
   useEffect(() => {
     if (isSupabaseConfigured && (!authInitialized || isRolePending)) return;
 
@@ -263,11 +277,28 @@ export default function App() {
       return;
     }
 
-    if (isSupabaseConfigured && isPortalPage(page) && !hasSupabaseSession) {
+    if (page === 'admin-login' && isAdminSessionActive) {
+      navigateTo('admin');
+      return;
+    }
+
+    if ((page === 'login' || page === 'signup') && isMemberSessionActive) {
+      navigateTo('dashboard');
+      return;
+    }
+
+    if (isPortalPage(page) && !isMemberSessionActive) {
       navigateTo('login');
       setNotice('Please sign in to access your Valtier Member Dashboard.');
     }
-  }, [page, authInitialized, isRolePending, hasSupabaseSession, isAdminSessionActive, navigateTo]);
+  }, [
+    page,
+    authInitialized,
+    isRolePending,
+    isMemberSessionActive,
+    isAdminSessionActive,
+    navigateTo,
+  ]);
 
   const handleUnavailableRoute = useCallback(
     (label: string, path: string) => {
@@ -285,15 +316,15 @@ export default function App() {
         return;
       }
       if (normalized.includes('admin')) {
-        navigateTo('admin');
+        navigateTo(isAdminSessionActive ? 'admin' : 'admin-login');
         return;
       }
       if (normalized.includes('login')) {
-        navigateTo('login');
+        navigateTo(isMemberSessionActive ? 'dashboard' : 'login');
         return;
       }
       if (normalized.includes('signup') || normalized.includes('register')) {
-        navigateTo('signup');
+        navigateTo(isMemberSessionActive ? 'dashboard' : 'signup');
         return;
       }
       if (normalized.includes('cards')) {
@@ -304,13 +335,21 @@ export default function App() {
         navigateTo('kyc');
         return;
       }
+      if (normalized.includes('support') || normalized.includes('help')) {
+        navigateTo(isMemberSessionActive ? 'support' : 'contact');
+        return;
+      }
+      if (normalized.includes('contact')) {
+        navigateTo('contact');
+        return;
+      }
       if (normalized.includes('apps') || normalized.includes('dashboard')) {
         navigateTo('dashboard');
         return;
       }
-      setNotice(`"${label}" is ready in your Valtier portal.`);
+      setNotice(`"${label}" is available inside your Valtier portal.`);
     },
-    [navigateTo]
+    [isAdminSessionActive, isMemberSessionActive, navigateTo]
   );
 
   const handleLoginSuccess = useCallback(
@@ -393,8 +432,8 @@ export default function App() {
       const now = formatNow();
       const id = `mem-${Date.now()}`;
       const suffix = Math.floor(100000 + Math.random() * 900000).toString();
-      const accNum1 = `1000${suffix}`;
-      const accNum2 = `1001${suffix}`;
+      const accNum1 = generateUniqueAccountNumber('40');
+      const accNum2 = generateUniqueAccountNumber('41');
       const todayIso = new Date().toISOString().slice(0, 10);
 
       const newMember: MemberRecord = {
@@ -411,13 +450,13 @@ export default function App() {
           username: payload.username,
           email: payload.email,
           phone: '',
-          addressLine1: '1 Sample Street',
+          addressLine1: '',
           addressLine2: '',
-          city: 'New York',
-          state: 'NY',
-          zipCode: '10170',
+          city: '',
+          state: '',
+          zipCode: '',
           country: 'United States',
-          dateOfBirth: '1990-01-01',
+          dateOfBirth: '',
           clientNumber: `C-${suffix}`,
           transferPin: '1234',
         },
@@ -428,9 +467,9 @@ export default function App() {
             type: 'Savings',
             accountNumber: accNum1,
             maskedNumber: `**** ${accNum1.slice(-4)}`,
-            routingNumber: '251480576',
-            iban: `US89 VALT 2514 8057 60${suffix}`,
-            swift: 'VALTUS33',
+            routingNumber: VALTIER_ROUTING_NUMBER,
+            iban: formatIbanFromAccount(accNum1),
+            swift: VALTIER_SWIFT,
             balance: 0,
             status: 'Active',
             openedAt: todayIso,
@@ -441,9 +480,9 @@ export default function App() {
             type: 'Checking',
             accountNumber: accNum2,
             maskedNumber: `**** ${accNum2.slice(-4)}`,
-            routingNumber: '251480576',
-            iban: `US89 VALT 2514 8057 61${suffix}`,
-            swift: 'VALTUS33',
+            routingNumber: VALTIER_ROUTING_NUMBER,
+            iban: formatIbanFromAccount(accNum2),
+            swift: VALTIER_SWIFT,
             balance: 0,
             status: 'Active',
             openedAt: todayIso,
@@ -471,6 +510,7 @@ export default function App() {
       };
 
       updatePlatformState((prev) => ({
+        ...prev,
         members: [newMember, ...prev.members],
         activeMemberId: newMember.id,
       }));
@@ -494,6 +534,47 @@ export default function App() {
       return error;
     },
     []
+  );
+
+  const handlePublicContactSubmit = useCallback(
+    (payload: {
+      name: string;
+      email: string;
+      phone: string;
+      category: string;
+      priority: 'Normal' | 'Urgent';
+      subject: string;
+      message: string;
+    }): string => {
+      const ticketId = `TKT-${Date.now().toString().slice(-5)}`;
+      if (isMemberSessionActive) {
+        const now = formatNow();
+        updatePortalState((prev) => ({
+          ...prev,
+          tickets: [
+            {
+              id: ticketId,
+              ...payload,
+              status: 'Open',
+              createdAt: now.short,
+            },
+            ...prev.tickets,
+          ],
+          notifications: [
+            {
+              id: `n-${Date.now()}`,
+              title: 'Support Case Created',
+              message: `Your inquiry "${payload.subject}" (${ticketId}) has been routed to Valtier Client Concierge.`,
+              date: now.locale,
+              read: false,
+            },
+            ...prev.notifications,
+          ],
+        }));
+      }
+      return ticketId;
+    },
+    [isMemberSessionActive, updatePortalState]
   );
 
   const handleLogAdminAction = useCallback(
@@ -636,6 +717,15 @@ export default function App() {
   }, [page]);
 
   useEffect(() => {
+    document.documentElement.lang = language;
+    try {
+      localStorage.setItem('valtier_lang', language);
+    } catch {
+      // Ignore storage errors
+    }
+  }, [language]);
+
+  useEffect(() => {
     const root = document.documentElement;
     root.classList.toggle('dark', isDark);
     root.classList.toggle('light', !isDark);
@@ -648,13 +738,18 @@ export default function App() {
   }, [isDark]);
 
   useEffect(() => {
-    const onHashChange = () => {
+    // Strip legacy #/ hash URLs to clean paths immediately on mount
+    if (window.location.hash && window.location.hash.startsWith('#/')) {
+      const resolved = getPageFromLocation();
+      window.history.replaceState({ page: resolved }, '', PAGE_PATH[resolved]);
+    }
+    const onPopState = () => {
       setPage(getPageFromLocation());
       setNotice(null);
       window.scrollTo({ top: 0 });
     };
-    window.addEventListener('hashchange', onHashChange);
-    return () => window.removeEventListener('hashchange', onHashChange);
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
   useEffect(() => {
@@ -704,6 +799,8 @@ export default function App() {
         <BankingPortal
           activePage={page}
           state={activeMember}
+          cryptoAddresses={platformState.cryptoAddresses}
+          isAdmin={isAdminSessionActive}
           onChangeState={updatePortalState}
           isDark={isDark}
           language={language}
@@ -717,7 +814,8 @@ export default function App() {
       ) : showAuth ? (
         page === 'login' ? (
           <LoginPage
-            defaultEmail={activeMember.profile.email}
+            defaultEmail={isSupabaseConfigured ? '' : activeMember.profile.email}
+            isSupabaseMode={isSupabaseConfigured}
             isDark={isDark}
             onToggleTheme={toggleTheme}
             onNavigate={navigateTo}
@@ -738,14 +836,22 @@ export default function App() {
             activePage={page}
             isDark={isDark}
             language={language}
+            isAuthenticated={isMemberSessionActive}
+            isAdmin={isAdminSessionActive}
+            memberName={activeMember?.profile.firstName || activeMember?.profile.fullName}
             onToggleTheme={toggleTheme}
             onLanguageChange={setLanguage}
             onNavigate={navigateTo}
+            onLogout={handleLogout}
             onUnavailableRoute={handleUnavailableRoute}
           />
 
           {page === 'home' && (
-            <HomePage onNavigate={navigateTo} onUnavailableRoute={handleUnavailableRoute} />
+            <HomePage
+              isAuthenticated={isMemberSessionActive}
+              onNavigate={navigateTo}
+              onUnavailableRoute={handleUnavailableRoute}
+            />
           )}
           {page === 'about' && (
             <AboutPage onNavigate={navigateTo} onUnavailableRoute={handleUnavailableRoute} />
@@ -769,12 +875,20 @@ export default function App() {
             <GrantsPage onNavigate={navigateTo} onUnavailableRoute={handleUnavailableRoute} />
           )}
           {page === 'contact' && (
-            <ContactPage onNavigate={navigateTo} onUnavailableRoute={handleUnavailableRoute} />
+            <ContactPage
+              isAuthenticated={isMemberSessionActive}
+              memberProfile={isMemberSessionActive ? activeMember?.profile : undefined}
+              onSubmitInquiry={handlePublicContactSubmit}
+              onNavigate={navigateTo}
+              onUnavailableRoute={handleUnavailableRoute}
+            />
           )}
 
-          {page === 'home' && (
-            <Footer onNavigate={navigateTo} onUnavailableRoute={handleUnavailableRoute} />
-          )}
+          <Footer
+            isAuthenticated={isMemberSessionActive}
+            onNavigate={navigateTo}
+            onUnavailableRoute={handleUnavailableRoute}
+          />
         </>
       )}
 

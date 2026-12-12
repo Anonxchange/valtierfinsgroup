@@ -204,7 +204,7 @@ export function SignupPage({
             Already have an account?{' '}
             <a
               className="text-emerald-600 hover:text-emerald-700 font-medium"
-              href="#/login"
+              href="/login"
               onClick={(e) => {
                 e.preventDefault();
                 onNavigate('login');

@@ -5,9 +5,13 @@ interface NavbarProps {
   activePage: PageId;
   isDark: boolean;
   language: string;
+  isAuthenticated?: boolean;
+  isAdmin?: boolean;
+  memberName?: string;
   onToggleTheme: () => void;
   onLanguageChange: (lang: string) => void;
   onNavigate: (page: PageId) => void;
+  onLogout?: () => void;
   onUnavailableRoute: (label: string, path: string) => void;
 }
 
@@ -35,9 +39,13 @@ export function Navbar({
   activePage,
   isDark,
   language,
+  isAuthenticated = false,
+  isAdmin = false,
+  memberName,
   onToggleTheme,
   onLanguageChange,
   onNavigate,
+  onLogout,
   onUnavailableRoute,
 }: NavbarProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -59,37 +67,63 @@ export function Navbar({
     onNavigate(page);
   };
 
-  const handleUnavailable = (label: string, path: string) => {
+  const handleSignOut = () => {
     setMobileOpen(false);
     setDesktopServicesOpen(false);
-    onUnavailableRoute(label, path);
+    onLogout?.();
   };
 
   return (
     <>
       <div className="fixed bottom-0 left-0 right-0 z-50 flex lg:hidden mb-0">
-        <a
-          className="flex-1 px-6 py-3 bg-white/90 dark:bg-gray-800/90 backdrop-blur-xl text-primary-600 dark:text-primary-400 font-semibold shadow-lg border border-primary-200 dark:border-primary-700 hover:bg-primary-50 dark:hover:bg-gray-700 transition-colors text-center"
-          href="#/login"
-          onClick={(e) => {
-            e.preventDefault();
-            handleNav('login');
-          }}
-        >
-          <i className="fa-solid fa-sign-in-alt mr-2" />
-          Login
-        </a>
-        <a
-          className="flex-1 px-6 py-3 bg-primary-600 hover:bg-primary-700 text-white font-semibold shadow-lg transition-colors text-center"
-          href="#/signup"
-          onClick={(e) => {
-            e.preventDefault();
-            handleNav('signup');
-          }}
-        >
-          <i className="fa-solid fa-user-plus mr-2" />
-          Register
-        </a>
+        {isAuthenticated ? (
+          <>
+            <a
+              className="flex-1 px-6 py-3 bg-primary-600 hover:bg-primary-700 text-white font-semibold shadow-lg transition-colors text-center"
+              href="/dashboard"
+              onClick={(e) => {
+                e.preventDefault();
+                handleNav('dashboard');
+              }}
+            >
+              <i className="fa-solid fa-university mr-2" />
+              My Dashboard
+            </a>
+            <button
+              type="button"
+              onClick={handleSignOut}
+              className="px-6 py-3 bg-white/90 dark:bg-gray-800/90 backdrop-blur-xl text-primary-600 dark:text-primary-400 font-semibold shadow-lg border border-primary-200 dark:border-primary-700 hover:bg-primary-50 dark:hover:bg-gray-700 transition-colors text-center"
+            >
+              <i className="fa-solid fa-sign-out-alt mr-2" />
+              Sign Out
+            </button>
+          </>
+        ) : (
+          <>
+            <a
+              className="flex-1 px-6 py-3 bg-white/90 dark:bg-gray-800/90 backdrop-blur-xl text-primary-600 dark:text-primary-400 font-semibold shadow-lg border border-primary-200 dark:border-primary-700 hover:bg-primary-50 dark:hover:bg-gray-700 transition-colors text-center"
+              href="/login"
+              onClick={(e) => {
+                e.preventDefault();
+                handleNav('login');
+              }}
+            >
+              <i className="fa-solid fa-sign-in-alt mr-2" />
+              Login
+            </a>
+            <a
+              className="flex-1 px-6 py-3 bg-primary-600 hover:bg-primary-700 text-white font-semibold shadow-lg transition-colors text-center"
+              href="/signup"
+              onClick={(e) => {
+                e.preventDefault();
+                handleNav('signup');
+              }}
+            >
+              <i className="fa-solid fa-user-plus mr-2" />
+              Register
+            </a>
+          </>
+        )}
       </div>
 
       <nav className="relative bg-gradient-to-r from-white via-primary-50 to-white dark:from-gray-900 dark:via-primary-900 dark:to-gray-900 backdrop-blur-xl border-b border-gradient-to-r from-transparent via-primary-200/50 to-transparent dark:border-primary-700/30 sticky top-0 z-50 shadow-lg shadow-primary-500/5">
@@ -110,7 +144,7 @@ export function Navbar({
             <div className="flex items-center group">
               <a
                 className="relative"
-                href="#/"
+                href="/"
                 onClick={(e) => {
                   e.preventDefault();
                   handleNav('home');
@@ -142,7 +176,7 @@ export function Navbar({
                     ? 'text-primary-600 dark:text-primary-400'
                     : 'text-gray-700 dark:text-gray-300 hover:text-primary-600 dark:hover:text-primary-400'
                 }`}
-                href="#/"
+                href="/"
                 onClick={(e) => {
                   e.preventDefault();
                   handleNav('home');
@@ -162,7 +196,7 @@ export function Navbar({
                     ? 'text-primary-600 dark:text-primary-400'
                     : 'text-gray-700 dark:text-gray-300 hover:text-primary-600 dark:hover:text-primary-400'
                 }`}
-                href="#/about"
+                href="/about"
                 onClick={(e) => {
                   e.preventDefault();
                   handleNav('about');
@@ -196,7 +230,7 @@ export function Navbar({
                   <div className="p-2">
                     <a
                       className="flex items-center px-4 py-3 text-gray-700 dark:text-gray-300 hover:text-primary-600 dark:hover:text-primary-400 hover:bg-primary-50 dark:hover:bg-primary-900/30 rounded-xl transition-all duration-300"
-                      href="#/chart"
+                      href="/chart"
                       onClick={(e) => {
                         e.preventDefault();
                         handleNav('personal');
@@ -207,7 +241,7 @@ export function Navbar({
                     </a>
                     <a
                       className="flex items-center px-4 py-3 text-gray-700 dark:text-gray-300 hover:text-primary-600 dark:hover:text-primary-400 hover:bg-primary-50 dark:hover:bg-primary-900/30 rounded-xl transition-all duration-300"
-                      href="#/alerts"
+                      href="/alerts"
                       onClick={(e) => {
                         e.preventDefault();
                         handleNav('alerts');
@@ -218,7 +252,7 @@ export function Navbar({
                     </a>
                     <a
                       className="flex items-center px-4 py-3 text-gray-700 dark:text-gray-300 hover:text-primary-600 dark:hover:text-primary-400 hover:bg-primary-50 dark:hover:bg-primary-900/30 rounded-xl transition-all duration-300"
-                      href="#/send-money"
+                      href="/send-money"
                       onClick={(e) => {
                         e.preventDefault();
                         handleNav('loans');
@@ -229,7 +263,7 @@ export function Navbar({
                     </a>
                     <a
                       className="flex items-center px-4 py-3 text-gray-700 dark:text-gray-300 hover:text-primary-600 dark:hover:text-primary-400 hover:bg-primary-50 dark:hover:bg-primary-900/30 rounded-xl transition-all duration-300"
-                      href="#/cards"
+                      href="/cards"
                       onClick={(e) => {
                         e.preventDefault();
                         handleNav('cards');
@@ -240,7 +274,7 @@ export function Navbar({
                     </a>
                     <a
                       className="flex items-center px-4 py-3 text-gray-700 dark:text-gray-300 hover:text-primary-600 dark:hover:text-primary-400 hover:bg-primary-50 dark:hover:bg-primary-900/30 rounded-xl transition-all duration-300"
-                      href="#/grants"
+                      href="/grants"
                       onClick={(e) => {
                         e.preventDefault();
                         handleNav('grants');
@@ -259,7 +293,7 @@ export function Navbar({
                     ? 'text-primary-600 dark:text-primary-400'
                     : 'text-gray-700 dark:text-gray-300 hover:text-primary-600 dark:hover:text-primary-400'
                 }`}
-                href="#/contact"
+                href="/contact"
                 onClick={(e) => {
                   e.preventDefault();
                   handleNav('contact');
@@ -331,32 +365,80 @@ export function Navbar({
                 />
               </button>
 
-              <a
-                className="relative px-4 py-2.5 text-primary-600 dark:text-primary-400 hover:text-primary-700 dark:hover:text-primary-300 font-semibold transition-all duration-300 group"
-                href="#/login"
-                onClick={(e) => {
-                  e.preventDefault();
-                  handleNav('login');
-                }}
-              >
-                <span className="relative z-10">Login</span>
-                <div className="absolute inset-0 bg-gradient-to-r from-primary-50 to-primary-100 dark:from-primary-900/30 dark:to-primary-800/30 rounded-xl scale-0 group-hover:scale-100 transition-transform duration-300" />
-              </a>
+              {isAuthenticated ? (
+                <>
+                  {isAdmin && (
+                    <a
+                      className="relative px-4 py-2.5 text-primary-600 dark:text-primary-400 hover:text-primary-700 dark:hover:text-primary-300 font-semibold transition-all duration-300 group"
+                      href="/admin"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        handleNav('admin');
+                      }}
+                    >
+                      <span className="relative z-10 flex items-center">
+                        <i className="fa-solid fa-shield-alt mr-2" />
+                        Admin
+                      </span>
+                      <div className="absolute inset-0 bg-gradient-to-r from-primary-50 to-primary-100 dark:from-primary-900/30 dark:to-primary-800/30 rounded-xl scale-0 group-hover:scale-100 transition-transform duration-300" />
+                    </a>
+                  )}
 
-              <a
-                className="relative px-6 py-2.5 bg-gradient-to-r from-primary-600 via-primary-500 to-primary-600 hover:from-primary-700 hover:via-primary-600 hover:to-primary-700 text-white font-semibold rounded-2xl transition-all duration-300 shadow-lg shadow-primary-600/25 hover:shadow-xl hover:shadow-primary-600/40 hover:-translate-y-0.5 group overflow-hidden"
-                href="#/signup"
-                onClick={(e) => {
-                  e.preventDefault();
-                  handleNav('signup');
-                }}
-              >
-                <span className="relative z-10 flex items-center">
-                  <i className="fa-solid fa-sparkles mr-2 group-hover:animate-spin" />
-                  Open Account
-                </span>
-                <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/20 to-transparent -translate-x-full group-hover:translate-x-full transition-transform duration-700" />
-              </a>
+                  <a
+                    className="relative px-6 py-2.5 bg-gradient-to-r from-primary-600 via-primary-500 to-primary-600 hover:from-primary-700 hover:via-primary-600 hover:to-primary-700 text-white font-semibold rounded-2xl transition-all duration-300 shadow-lg shadow-primary-600/25 hover:shadow-xl hover:shadow-primary-600/40 hover:-translate-y-0.5 group overflow-hidden"
+                    href="/dashboard"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      handleNav('dashboard');
+                    }}
+                  >
+                    <span className="relative z-10 flex items-center">
+                      <i className="fa-solid fa-university mr-2" />
+                      {memberName ? `${memberName}'s Dashboard` : 'My Dashboard'}
+                    </span>
+                    <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/20 to-transparent -translate-x-full group-hover:translate-x-full transition-transform duration-700" />
+                  </a>
+
+                  <button
+                    type="button"
+                    onClick={handleSignOut}
+                    className="relative px-4 py-2.5 text-gray-600 dark:text-gray-300 hover:text-destructive font-semibold transition-all duration-300"
+                    title="Sign Out"
+                  >
+                    <i className="fa-solid fa-sign-out-alt mr-2" />
+                    Sign Out
+                  </button>
+                </>
+              ) : (
+                <>
+                  <a
+                    className="relative px-4 py-2.5 text-primary-600 dark:text-primary-400 hover:text-primary-700 dark:hover:text-primary-300 font-semibold transition-all duration-300 group"
+                    href="/login"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      handleNav('login');
+                    }}
+                  >
+                    <span className="relative z-10">Login</span>
+                    <div className="absolute inset-0 bg-gradient-to-r from-primary-50 to-primary-100 dark:from-primary-900/30 dark:to-primary-800/30 rounded-xl scale-0 group-hover:scale-100 transition-transform duration-300" />
+                  </a>
+
+                  <a
+                    className="relative px-6 py-2.5 bg-gradient-to-r from-primary-600 via-primary-500 to-primary-600 hover:from-primary-700 hover:via-primary-600 hover:to-primary-700 text-white font-semibold rounded-2xl transition-all duration-300 shadow-lg shadow-primary-600/25 hover:shadow-xl hover:shadow-primary-600/40 hover:-translate-y-0.5 group overflow-hidden"
+                    href="/signup"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      handleNav('signup');
+                    }}
+                  >
+                    <span className="relative z-10 flex items-center">
+                      <i className="fa-solid fa-sparkles mr-2 group-hover:animate-spin" />
+                      Open Account
+                    </span>
+                    <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/20 to-transparent -translate-x-full group-hover:translate-x-full transition-transform duration-700" />
+                  </a>
+                </>
+              )}
             </div>
 
             <button
@@ -377,7 +459,7 @@ export function Navbar({
         <div id="vfg-m" className={mobileOpen ? 'open' : ''}>
           <a
             className={`vi${activePage === 'home' ? ' active' : ''}`}
-            href="#/"
+            href="/"
             onClick={(e) => {
               e.preventDefault();
               handleNav('home');
@@ -388,7 +470,7 @@ export function Navbar({
           </a>
           <a
             className={`vi${activePage === 'about' ? ' active' : ''}`}
-            href="#/about"
+            href="/about"
             onClick={(e) => {
               e.preventDefault();
               handleNav('about');
@@ -409,7 +491,7 @@ export function Navbar({
           </button>
           <div className={`sub${mobileServicesOpen ? ' open' : ''}`} id="vfg-sub">
             <a
-              href="#/chart"
+              href="/chart"
               onClick={(e) => {
                 e.preventDefault();
                 handleNav('personal');
@@ -419,7 +501,7 @@ export function Navbar({
               Personal Banking
             </a>
             <a
-              href="#/alerts"
+              href="/alerts"
               onClick={(e) => {
                 e.preventDefault();
                 handleNav('alerts');
@@ -429,7 +511,7 @@ export function Navbar({
               Business Banking
             </a>
             <a
-              href="#/send-money"
+              href="/send-money"
               onClick={(e) => {
                 e.preventDefault();
                 handleNav('loans');
@@ -439,7 +521,7 @@ export function Navbar({
               Loans &amp; Credit
             </a>
             <a
-              href="#/cards"
+              href="/cards"
               onClick={(e) => {
                 e.preventDefault();
                 handleNav('cards');
@@ -449,7 +531,7 @@ export function Navbar({
               Cards
             </a>
             <a
-              href="#/grants"
+              href="/grants"
               onClick={(e) => {
                 e.preventDefault();
                 handleNav('grants');
@@ -461,7 +543,7 @@ export function Navbar({
           </div>
           <a
             className={`vi${activePage === 'contact' ? ' active' : ''}`}
-            href="#/contact"
+            href="/contact"
             onClick={(e) => {
               e.preventDefault();
               handleNav('contact');
@@ -470,6 +552,45 @@ export function Navbar({
             <i className="fa-solid fa-envelope ic" style={{ color: '#f97316' }} />
             Contact
           </a>
+          {isAuthenticated && (
+            <>
+              <a
+                className="vi"
+                href="/dashboard"
+                onClick={(e) => {
+                  e.preventDefault();
+                  handleNav('dashboard');
+                }}
+              >
+                <i className="fa-solid fa-university ic" style={{ color: '#2563eb' }} />
+                My Dashboard
+              </a>
+              <a
+                className="vi"
+                href="/support"
+                onClick={(e) => {
+                  e.preventDefault();
+                  handleNav('support');
+                }}
+              >
+                <i className="fa-solid fa-headset ic" style={{ color: '#10b981' }} />
+                Help Center
+              </a>
+              {isAdmin && (
+                <a
+                  className="vi"
+                  href="/admin"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    handleNav('admin');
+                  }}
+                >
+                  <i className="fa-solid fa-shield-alt ic" style={{ color: '#7c3aed' }} />
+                  Admin Control Center
+                </a>
+              )}
+            </>
+          )}
           <div className="lang">
             <span className="l">
               <i className="fa-solid fa-globe" />

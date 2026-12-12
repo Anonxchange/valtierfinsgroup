@@ -49,7 +49,9 @@ export function CardsView({
 
   const activeCardsCount = cards.filter((c) => c.status === 'approved').length;
   const pendingAppsCount = cards.filter((c) => c.status === 'pending').length;
-  const totalBalance = cards.reduce((sum, c) => sum + c.balance, 0);
+  const totalBalance = cards
+    .filter((c) => c.status === 'approved' || c.status === 'frozen')
+    .reduce((sum, c) => sum + c.balance, 0);
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -171,91 +173,119 @@ export function CardsView({
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {cards.map((card) => (
-              <div key={card.id} className="relative group">
-                <div className="absolute top-2 right-2 z-10">
-                  <div className="inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 border-transparent bg-secondary text-secondary-foreground hover:bg-secondary/80">
-                    {card.status}
+            {cards.map((card) => {
+              const isIssued = card.status === 'approved' || card.status === 'frozen';
+              const displayNumber = isIssued ? card.cardNumber : '•••• •••• •••• ••••';
+              const statusLabel =
+                card.status === 'approved'
+                  ? 'Active'
+                  : card.status === 'pending'
+                    ? 'Pending'
+                    : card.status === 'frozen'
+                      ? 'Frozen'
+                      : 'Declined';
+              return (
+                <div key={card.id} className="relative group">
+                  <div className="absolute top-2 right-2 z-10">
+                    <div
+                      className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors border-transparent ${
+                        card.status === 'declined'
+                          ? 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400'
+                          : card.status === 'pending'
+                            ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400'
+                            : 'bg-secondary text-secondary-foreground'
+                      }`}
+                    >
+                      {statusLabel}
+                    </div>
                   </div>
-                </div>
 
-                <div
-                  onClick={() => setSelectedCard(card)}
-                  className="relative h-[220px] rounded-2xl bg-gradient-to-br from-blue-600 via-blue-500 to-indigo-600 text-white shadow-2xl transform transition-all duration-300 hover:scale-105 cursor-pointer overflow-hidden"
-                >
-                  <div className="absolute inset-0 bg-gradient-to-tr from-transparent via-white/10 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
-                  <div className="absolute top-6 left-6 flex items-center gap-3">
-                    <div className="w-12 h-10 bg-gradient-to-br from-amber-400 via-amber-300 to-amber-500 rounded-md flex items-center justify-center shadow-lg">
-                      <div className="w-8 h-6 bg-gradient-to-br from-amber-600 to-amber-700 rounded-sm">
-                        <div className="grid grid-cols-3 gap-0.5 p-0.5">
-                          <div className="h-0.5 bg-amber-800" />
-                          <div className="h-0.5 bg-amber-800" />
-                          <div className="h-0.5 bg-amber-800" />
-                          <div className="h-0.5 bg-amber-800" />
-                          <div className="h-0.5 bg-amber-800" />
-                          <div className="h-0.5 bg-amber-800" />
-                          <div className="h-0.5 bg-amber-800" />
-                          <div className="h-0.5 bg-amber-800" />
-                          <div className="h-0.5 bg-amber-800" />
+                  <div
+                    onClick={() => setSelectedCard(card)}
+                    className={`relative h-[220px] rounded-2xl text-white shadow-2xl transform transition-all duration-300 hover:scale-105 cursor-pointer overflow-hidden ${
+                      card.status === 'declined' || card.status === 'frozen'
+                        ? 'bg-gradient-to-br from-slate-900 to-gray-900'
+                        : 'bg-gradient-to-br from-blue-600 via-blue-500 to-indigo-600'
+                    }`}
+                  >
+                    <div className="absolute inset-0 bg-gradient-to-tr from-transparent via-white/10 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
+                    <div className="absolute top-6 left-6 flex items-center gap-3">
+                      <div className="w-12 h-10 bg-gradient-to-br from-amber-400 via-amber-300 to-amber-500 rounded-md flex items-center justify-center shadow-lg">
+                        <div className="w-8 h-6 bg-gradient-to-br from-amber-600 to-amber-700 rounded-sm">
+                          <div className="grid grid-cols-3 gap-0.5 p-0.5">
+                            <div className="h-0.5 bg-amber-800" />
+                            <div className="h-0.5 bg-amber-800" />
+                            <div className="h-0.5 bg-amber-800" />
+                            <div className="h-0.5 bg-amber-800" />
+                            <div className="h-0.5 bg-amber-800" />
+                            <div className="h-0.5 bg-amber-800" />
+                            <div className="h-0.5 bg-amber-800" />
+                            <div className="h-0.5 bg-amber-800" />
+                            <div className="h-0.5 bg-amber-800" />
+                          </div>
                         </div>
                       </div>
                     </div>
-                  </div>
 
-                  <div className="absolute top-6 right-6">
-                    <div className="bg-white/20 backdrop-blur-sm rounded-lg px-3 py-1.5">
-                      <span className="text-xs font-bold tracking-wider">{card.network}</span>
-                    </div>
-                  </div>
-
-                  <div className="absolute top-12 right-6">
-                    <div className="inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 capitalize bg-white/10 text-white border-white/30" />
-                  </div>
-
-                  <div className="absolute top-24 left-6 right-6">
-                    <p className="text-sm text-white/60 mb-1 tracking-wider">CARD NUMBER</p>
-                    <p className="text-2xl font-mono font-semibold tracking-wider drop-shadow-lg">
-                      {card.cardNumber}
-                    </p>
-                  </div>
-
-                  <div className="absolute bottom-6 left-6">
-                    <div className="flex items-center gap-2">
-                      <div className="flex items-center gap-1 text-white/80 text-xs">
-                        <Zap className="h-3 w-3" />
-                        <span>VIRTUAL</span>
+                    <div className="absolute top-6 right-6">
+                      <div className="bg-white/20 backdrop-blur-sm rounded-lg px-3 py-1.5">
+                        <span className="text-xs font-bold tracking-wider">{card.network}</span>
                       </div>
                     </div>
-                  </div>
 
-                  <div className="absolute bottom-0 right-0 w-32 h-32 opacity-10">
-                    <svg viewBox="0 0 100 100" className="w-full h-full">
-                      <circle cx="50" cy="50" r="40" fill="none" stroke="white" strokeWidth="2" />
-                      <circle cx="50" cy="50" r="30" fill="none" stroke="white" strokeWidth="1" />
-                      <circle cx="50" cy="50" r="20" fill="none" stroke="white" strokeWidth="1" />
-                    </svg>
-                  </div>
-                </div>
-
-                <div className="mt-4 p-4 bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700">
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs text-gray-500 dark:text-gray-400">Account</span>
-                      <span className="text-sm font-mono">{card.accountNumber}</span>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs text-gray-500 dark:text-gray-400">Daily Limit</span>
-                      <span className="text-sm font-semibold">${card.dailyLimit.toFixed(2)}</span>
-                    </div>
-                    <div className="pt-2 border-t border-gray-200 dark:border-gray-700">
-                      <p className="text-xs text-gray-500 dark:text-gray-400">
-                        Requested: {card.requestedAt}
+                    <div className="absolute top-24 left-6 right-6">
+                      <p className="text-sm text-white/60 mb-1 tracking-wider">CARD NUMBER</p>
+                      <p className="text-2xl font-mono font-semibold tracking-wider drop-shadow-lg">
+                        {displayNumber}
                       </p>
                     </div>
+
+                    <div className="absolute bottom-6 left-6">
+                      <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-1 text-white/80 text-xs">
+                          <Zap className="h-3 w-3" />
+                          <span>{card.status === 'pending' ? 'PENDING' : 'VIRTUAL'}</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="absolute bottom-0 right-0 w-32 h-32 opacity-10">
+                      <svg viewBox="0 0 100 100" className="w-full h-full">
+                        <circle cx="50" cy="50" r="40" fill="none" stroke="white" strokeWidth="2" />
+                        <circle cx="50" cy="50" r="30" fill="none" stroke="white" strokeWidth="1" />
+                        <circle cx="50" cy="50" r="20" fill="none" stroke="white" strokeWidth="1" />
+                      </svg>
+                    </div>
+                  </div>
+
+                  <div className="mt-4 p-4 bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700">
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs text-gray-500 dark:text-gray-400">Account</span>
+                        <span className="text-sm font-mono">{card.accountNumber}</span>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs text-gray-500 dark:text-gray-400">Daily Limit</span>
+                        <span className="text-sm font-semibold">${card.dailyLimit.toFixed(2)}</span>
+                      </div>
+                      <div className="pt-2 border-t border-gray-200 dark:border-gray-700 flex items-center justify-between">
+                        <p className="text-xs text-gray-500 dark:text-gray-400">
+                          Requested: {card.requestedAt}
+                        </p>
+                        <span className="text-xs font-semibold capitalize text-gray-600 dark:text-gray-300">
+                          {statusLabel}
+                        </span>
+                      </div>
+                      {card.status === 'declined' && card.declineReason && (
+                        <div className="rounded-md border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/20 px-2.5 py-1.5 text-xs text-red-700 dark:text-red-300">
+                          Reason: {card.declineReason}
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       </div>
@@ -289,58 +319,84 @@ export function CardsView({
               <div className="flex items-center justify-between rounded-md border p-3">
                 <div>
                   <p className="text-xs text-muted-foreground">Card Number</p>
-                  <p className="font-mono font-medium">{selectedCard.cardNumber}</p>
+                  <p className="font-mono font-medium">
+                    {selectedCard.status === 'approved' || selectedCard.status === 'frozen'
+                      ? selectedCard.cardNumber
+                      : '•••• •••• •••• ••••'}
+                  </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => handleCopyNumber(selectedCard)}
-                  className="inline-flex items-center gap-1 rounded-md border border-input bg-background px-2.5 py-1 text-xs hover:bg-accent"
-                >
-                  {copiedId === selectedCard.id ? (
-                    <>
-                      <Check className="h-3.5 w-3.5 text-emerald-600" />
-                      Copied
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="h-3.5 w-3.5" />
-                      Copy
-                    </>
-                  )}
-                </button>
+                {(selectedCard.status === 'approved' || selectedCard.status === 'frozen') && (
+                  <button
+                    type="button"
+                    onClick={() => handleCopyNumber(selectedCard)}
+                    className="inline-flex items-center gap-1 rounded-md border border-input bg-background px-2.5 py-1 text-xs hover:bg-accent"
+                  >
+                    {copiedId === selectedCard.id ? (
+                      <>
+                        <Check className="h-3.5 w-3.5 text-emerald-600" />
+                        Copied
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3.5 w-3.5" />
+                        Copy
+                      </>
+                    )}
+                  </button>
+                )}
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div className="rounded-md border p-3">
                   <p className="text-xs text-muted-foreground">Expiry</p>
-                  <p className="font-mono font-medium">{selectedCard.expiry}</p>
+                  <p className="font-mono font-medium">
+                    {selectedCard.status === 'approved' || selectedCard.status === 'frozen'
+                      ? selectedCard.expiry
+                      : '••/••'}
+                  </p>
                 </div>
                 <div className="rounded-md border p-3">
                   <p className="text-xs text-muted-foreground">CVV</p>
-                  <p className="font-mono font-medium">{selectedCard.cvv}</p>
+                  <p className="font-mono font-medium">
+                    {selectedCard.status === 'approved' || selectedCard.status === 'frozen'
+                      ? selectedCard.cvv
+                      : '•••'}
+                  </p>
                 </div>
               </div>
               <div className="rounded-md border p-3">
                 <p className="text-xs text-muted-foreground">Cardholder</p>
                 <p className="font-medium">{selectedCard.holderName}</p>
               </div>
+              {selectedCard.status === 'declined' && selectedCard.declineReason && (
+                <div className="rounded-md border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/20 p-3 text-xs text-red-700 dark:text-red-300">
+                  <p className="font-semibold mb-1">Decline Reason</p>
+                  <p>{selectedCard.declineReason}</p>
+                </div>
+              )}
             </div>
 
             <div className="flex justify-between gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => {
-                  onToggleFreezeCard(selectedCard.id);
-                  setSelectedCard((prev) =>
-                    prev
-                      ? { ...prev, status: prev.status === 'frozen' ? 'approved' : 'frozen' }
-                      : null
-                  );
-                }}
-                className="inline-flex items-center justify-center gap-2 rounded-md border border-input bg-background hover:bg-accent h-10 px-4 text-sm font-medium"
-              >
-                <Snowflake className="h-4 w-4" />
-                {selectedCard.status === 'frozen' ? 'Unfreeze Card' : 'Freeze Card'}
-              </button>
+              {(selectedCard.status === 'approved' || selectedCard.status === 'frozen') ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onToggleFreezeCard(selectedCard.id);
+                    setSelectedCard((prev) =>
+                      prev
+                        ? { ...prev, status: prev.status === 'frozen' ? 'approved' : 'frozen' }
+                        : null
+                    );
+                  }}
+                  className="inline-flex items-center justify-center gap-2 rounded-md border border-input bg-background hover:bg-accent h-10 px-4 text-sm font-medium"
+                >
+                  <Snowflake className="h-4 w-4" />
+                  {selectedCard.status === 'frozen' ? 'Unfreeze Card' : 'Freeze Card'}
+                </button>
+              ) : (
+                <span className="inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold capitalize bg-secondary text-secondary-foreground">
+                  Status: {selectedCard.status}
+                </span>
+              )}
               <button
                 type="button"
                 onClick={() => setSelectedCard(null)}
@@ -443,7 +499,7 @@ export function CardsView({
                   type="submit"
                   className="inline-flex items-center justify-center rounded-md bg-primary text-primary-foreground hover:bg-primary/90 h-10 px-4 text-sm font-medium"
                 >
-                  Issue Card
+                  Submit Application
                 </button>
               </div>
             </form>

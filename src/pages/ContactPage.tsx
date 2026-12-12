@@ -1,15 +1,47 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { MemberProfile } from '../types/banking';
 import { PageNavigateProps } from '../types/routes';
 
-export function ContactPage(_props: PageNavigateProps) {
-  const [fullName, setFullName] = useState('');
-  const [email, setEmail] = useState('');
-  const [phone, setPhone] = useState('');
+interface ContactPageProps extends PageNavigateProps {
+  isAuthenticated?: boolean;
+  memberProfile?: MemberProfile;
+  onSubmitInquiry?: (payload: {
+    name: string;
+    email: string;
+    phone: string;
+    category: string;
+    priority: 'Normal' | 'Urgent';
+    subject: string;
+    message: string;
+  }) => string;
+}
+
+export function ContactPage({
+  isAuthenticated = false,
+  memberProfile,
+  onSubmitInquiry,
+  onNavigate,
+}: ContactPageProps) {
+  const [fullName, setFullName] = useState(memberProfile?.fullName ?? '');
+  const [email, setEmail] = useState(memberProfile?.email ?? '');
+  const [phone, setPhone] = useState(memberProfile?.phone ?? '');
   const [category, setCategory] = useState('General Inquiry');
-  const [priority, setPriority] = useState('Normal');
+  const [priority, setPriority] = useState<'Normal' | 'Urgent'>('Normal');
   const [subject, setSubject] = useState('');
   const [message, setMessage] = useState('');
-  const [feedback, setFeedback] = useState<{ type: 'error' | 'success'; text: string } | null>(null);
+  const [feedback, setFeedback] = useState<{
+    type: 'error' | 'success';
+    text: string;
+    ticketId?: string;
+  } | null>(null);
+
+  useEffect(() => {
+    if (memberProfile) {
+      setFullName((prev) => prev || memberProfile.fullName);
+      setEmail((prev) => prev || memberProfile.email);
+      setPhone((prev) => prev || memberProfile.phone);
+    }
+  }, [memberProfile]);
 
   const handleSubmit = () => {
     if (!fullName.trim() || !email.trim() || !subject.trim() || !message.trim()) {
@@ -20,13 +52,24 @@ export function ContactPage(_props: PageNavigateProps) {
       return;
     }
 
+    const ticketId =
+      onSubmitInquiry?.({
+        name: fullName.trim(),
+        email: email.trim(),
+        phone: phone.trim(),
+        category,
+        priority,
+        subject: subject.trim(),
+        message: message.trim(),
+      }) ?? `REF-${Date.now().toString().slice(-5)}`;
+
     setFeedback({
       type: 'success',
-      text: `Thank you, ${fullName.trim()}. Your ${category.toLowerCase()} inquiry has been recorded.`,
+      ticketId,
+      text: isAuthenticated
+        ? `Case ${ticketId} created and synced to your Member Help Center. Our Client Concierge team will respond directly in your portal.`
+        : `Thank you, ${fullName.trim()}. Your ${category.toLowerCase()} inquiry (${ticketId}) has been logged with Valtier Client Concierge.`,
     });
-    setFullName('');
-    setEmail('');
-    setPhone('');
     setSubject('');
     setMessage('');
   };
@@ -47,8 +90,24 @@ export function ContactPage(_props: PageNavigateProps) {
             We&apos;re Here to Help
           </h1>
           <p className="text-xl text-emerald-100 max-w-3xl mx-auto leading-relaxed">
-            Have a question about our private banking services or need personal assistance? Contact our team anytime.
+            Have a question about our private banking services or need personal assistance? Contact
+            our team anytime.
           </p>
+          {isAuthenticated && (
+            <div className="mt-8">
+              <a
+                href="/support"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onNavigate('support');
+                }}
+                className="inline-flex items-center justify-center px-6 py-3 bg-white text-emerald-700 font-semibold rounded-2xl shadow-lg hover:bg-gray-100 transition-colors"
+              >
+                <i className="fa-solid fa-headset mr-2" />
+                Open Member Help Center &amp; Live Cases
+              </a>
+            </div>
+          )}
         </div>
       </section>
 
@@ -60,7 +119,8 @@ export function ContactPage(_props: PageNavigateProps) {
                 Contact Information
               </h2>
               <p className="text-lg text-gray-600 dark:text-gray-300 mb-8 leading-relaxed">
-                Reach out through any of our channels below. Our concierge team is available around the clock to support your financial operations.
+                Reach out through any of our channels below. Our concierge team is available around
+                the clock to support your financial operations.
               </p>
               <div className="space-y-4">
                 <div className="flex items-start space-x-4 p-5 rounded-2xl bg-gradient-to-br from-gray-50 to-gray-100 dark:from-gray-800/50 dark:to-gray-700/50 hover:shadow-lg transition-all duration-300">
@@ -86,7 +146,9 @@ export function ContactPage(_props: PageNavigateProps) {
                     <i className="fa-solid fa-phone text-green-600 dark:text-green-400 text-xl" />
                   </div>
                   <div>
-                    <h3 className="font-bold text-gray-900 dark:text-white mb-2">Phone Support</h3>
+                    <h3 className="font-bold text-gray-900 dark:text-white mb-2">
+                      24/7 Phone &amp; Fraud Desk
+                    </h3>
                     <p className="text-gray-600 dark:text-gray-300 text-sm mb-1">
                       North America:{' '}
                       <a href="tel:+16565877247" className="text-green-600 dark:text-green-400">
@@ -120,11 +182,28 @@ export function ContactPage(_props: PageNavigateProps) {
                     <p className="text-gray-600 dark:text-gray-300 text-sm mb-1">
                       Support:{' '}
                       <a
-                        href="mailto:support@atlanticgates.live"
+                        href="mailto:customerservice@valtierfingroup.com"
                         className="text-green-600 dark:text-green-400"
                       >
-                        support@atlanticgates.live
+                        customerservice@valtierfingroup.com
                       </a>
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-start space-x-4 p-5 rounded-2xl bg-gradient-to-br from-gray-50 to-gray-100 dark:from-gray-800/50 dark:to-gray-700/50 hover:shadow-lg transition-all duration-300">
+                  <div className="flex-shrink-0 w-12 h-12 bg-gradient-to-br from-green-100 to-green-200 dark:from-green-900/50 dark:to-green-800/50 rounded-xl flex items-center justify-center">
+                    <i className="fa-solid fa-university text-green-600 dark:text-green-400 text-xl" />
+                  </div>
+                  <div>
+                    <h3 className="font-bold text-gray-900 dark:text-white mb-2">
+                      Wire &amp; Routing Quick Reference
+                    </h3>
+                    <p className="text-gray-600 dark:text-gray-300 text-sm mb-1">
+                      ABA Routing Number: <span className="font-mono font-semibold">251480576</span>
+                    </p>
+                    <p className="text-gray-600 dark:text-gray-300 text-sm">
+                      SWIFT / BIC Code: <span className="font-mono font-semibold">VLTGUS33</span>
                     </p>
                   </div>
                 </div>
@@ -133,13 +212,15 @@ export function ContactPage(_props: PageNavigateProps) {
 
             <div className="bg-white dark:bg-gray-800 rounded-3xl p-8 shadow-2xl border border-gray-200/50 dark:border-gray-700/50">
               <div className="inline-flex items-center px-3 py-1 bg-green-50 dark:bg-green-900/30 text-green-600 dark:text-green-400 rounded-full text-xs font-semibold mb-4">
-                Direct Inquiry
+                {isAuthenticated ? 'Synced to Member Support' : 'Direct Inquiry'}
               </div>
               <h2 className="text-2xl font-bold mb-2 text-gray-900 dark:text-white">
                 Send Us a Message
               </h2>
               <p className="text-gray-600 dark:text-gray-300 mb-6">
-                Submit your request below. A senior representative will review and respond directly.
+                {isAuthenticated
+                  ? 'You are signed in — submitting this form creates a tracked case directly in your Valtier Help Center.'
+                  : 'Submit your request below. A senior representative will review and respond directly.'}
               </p>
 
               <div className="space-y-5">
@@ -191,6 +272,7 @@ export function ContactPage(_props: PageNavigateProps) {
                       <option>Wire &amp; Transfers</option>
                       <option>Debit / Credit Cards</option>
                       <option>Corporate Banking</option>
+                      <option>Loans &amp; Grants</option>
                     </select>
                   </div>
                   <div>
@@ -199,11 +281,11 @@ export function ContactPage(_props: PageNavigateProps) {
                     </label>
                     <select
                       value={priority}
-                      onChange={(e) => setPriority(e.target.value)}
+                      onChange={(e) => setPriority(e.target.value as 'Normal' | 'Urgent')}
                       className="w-full px-4 py-3 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-white"
                     >
-                      <option>Normal</option>
-                      <option>Urgent</option>
+                      <option value="Normal">Normal</option>
+                      <option value="Urgent">Urgent</option>
                     </select>
                   </div>
                 </div>
@@ -239,7 +321,16 @@ export function ContactPage(_props: PageNavigateProps) {
                         : 'bg-red-50 dark:bg-red-900/30 text-red-700 dark:text-red-300 border border-red-200 dark:border-red-700'
                     }`}
                   >
-                    {feedback.text}
+                    <p>{feedback.text}</p>
+                    {feedback.type === 'success' && isAuthenticated && (
+                      <button
+                        type="button"
+                        onClick={() => onNavigate('support')}
+                        className="mt-2 inline-flex items-center text-xs font-semibold hover:underline"
+                      >
+                        View Case in Member Help Center →
+                      </button>
+                    )}
                   </div>
                 )}
 

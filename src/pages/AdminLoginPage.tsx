@@ -322,7 +322,7 @@ export function AdminLoginPage({
 
           <div className="mt-6 pt-4 border-t border-border flex items-center justify-between text-xs text-muted-foreground">
             <a
-              href="#/login"
+              href="/login"
               onClick={(e) => {
                 e.preventDefault();
                 onNavigate('login');

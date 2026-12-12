@@ -5,6 +5,7 @@ import { PageId } from '../types/routes';
 
 interface LoginPageProps {
   defaultEmail: string;
+  isSupabaseMode?: boolean;
   isDark: boolean;
   onToggleTheme: () => void;
   onNavigate: (page: PageId) => void;
@@ -14,14 +15,15 @@ interface LoginPageProps {
 
 export function LoginPage({
   defaultEmail,
+  isSupabaseMode = false,
   isDark,
   onToggleTheme,
   onNavigate,
   onLoginSuccess,
   onResetPassword,
 }: LoginPageProps) {
-  const [email, setEmail] = useState(defaultEmail || 'demo@example.com');
-  const [password, setPassword] = useState('Valtier2026!');
+  const [email, setEmail] = useState(isSupabaseMode ? '' : defaultEmail || '');
+  const [password, setPassword] = useState(isSupabaseMode ? '' : 'Valtier2026!');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showForgotModal, setShowForgotModal] = useState(false);
@@ -159,7 +161,7 @@ export function LoginPage({
             Don&apos;t have an account?{' '}
             <a
               className="text-emerald-600 hover:text-emerald-700 font-medium"
-              href="#/signup"
+              href="/signup"
               onClick={(e) => {
                 e.preventDefault();
                 onNavigate('signup');

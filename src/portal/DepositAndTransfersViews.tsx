@@ -12,44 +12,107 @@ import {
   User,
   X,
 } from 'lucide-react';
-import { BankAccount, BankTransaction, MemberProfile } from '../types/banking';
+import {
+  BankAccount,
+  BankTransaction,
+  CryptoDepositAddress,
+  MemberProfile,
+  VALTIER_BANK_ADDRESS,
+  VALTIER_BANK_NAME,
+  VALTIER_ROUTING_NUMBER,
+  VALTIER_SWIFT,
+  deriveDeterministicAccountNumber,
+  formatAccountNumber,
+  formatIbanFromAccount,
+} from '../types/banking';
 
 interface DepositViewProps {
   profile: MemberProfile;
   accounts: BankAccount[];
-  onRecordDeposit: (payload: { accountId: string; amount: number; method: string }) => void;
+  primaryAccountId?: string;
+  cryptoAddresses: CryptoDepositAddress[];
+  onRecordDeposit: (payload: {
+    accountId: string;
+    amount: number;
+    method: string;
+    reference?: string;
+    status?: 'approved' | 'pending';
+  }) => void;
 }
 
-const CRYPTO_METHODS = [
-  {
-    code: 'BT',
-    name: 'Bitcoin',
-    ticker: 'BTC',
-    network: 'Bitcoin (BTC)',
-    address: 'bc1qvaltier9k4x7m2p8r5t3v6w8y0z2a4c6e8g0h2j4',
-  },
-  {
-    code: 'US',
-    name: 'Tether',
-    ticker: 'USDT',
-    network: 'TRC-20 / ERC-20',
-    address: 'TValtier8P3n6Q9s2V5x8Z1c4F7j0M3r6W9y2B5d8',
-  },
-];
-
-export function DepositView({ profile, accounts, onRecordDeposit }: DepositViewProps) {
+export function DepositView({
+  profile,
+  accounts,
+  primaryAccountId,
+  cryptoAddresses,
+  onRecordDeposit,
+}: DepositViewProps) {
+  const [selectedAccountId, setSelectedAccountId] = useState<string>(
+    primaryAccountId || accounts[0]?.id || ''
+  );
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [shareFeedback, setShareFeedback] = useState(false);
-  const [activeCrypto, setActiveCrypto] = useState<(typeof CRYPTO_METHODS)[number] | null>(null);
-  const [depositAccountId, setDepositAccountId] = useState(accounts[0]?.id ?? 'a1');
+  const [activeCrypto, setActiveCrypto] = useState<CryptoDepositAddress | null>(null);
+  const [depositAccountId, setDepositAccountId] = useState(
+    primaryAccountId || accounts[0]?.id || ''
+  );
   const [depositAmount, setDepositAmount] = useState('500');
+  const [depositTxHash, setDepositTxHash] = useState('');
+  const [depositError, setDepositError] = useState<string | null>(null);
 
-  const primaryAccount = accounts[0];
-  const accountNoDisplay = '0000-0000-00';
-  const ibanDisplay = 'XX00 0000 0000 0000 0000 0';
-  const swiftDisplay = 'SAMPLEXX';
-  const clientNoDisplay = profile.clientNumber || 'C-000000';
-  const bankAddressDisplay = '1 Sample Street, Sample City';
+  const [showBankDepositModal, setShowBankDepositModal] = useState(false);
+  const [bankDepositAmount, setBankDepositAmount] = useState('');
+  const [bankDepositRef, setBankDepositRef] = useState('');
+  const [bankDepositError, setBankDepositError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (accounts.length > 0 && !accounts.some((a) => a.id === selectedAccountId)) {
+      const nextId =
+        accounts.find((a) => a.id === primaryAccountId)?.id ?? accounts[0].id;
+      setSelectedAccountId(nextId);
+      setDepositAccountId(nextId);
+    }
+  }, [accounts, primaryAccountId, selectedAccountId]);
+
+  const fallbackRawNumber = deriveDeterministicAccountNumber(
+    profile.clientNumber || profile.email || 'valtier'
+  );
+  const selectedAccount =
+    accounts.find((a) => a.id === selectedAccountId) ??
+    accounts.find((a) => a.id === primaryAccountId) ??
+    accounts[0];
+
+  const acctRaw = selectedAccount?.accountNumber?.trim() || '';
+  const isPlaceholderAccount =
+    !acctRaw ||
+    acctRaw.startsWith('0000') ||
+    acctRaw === '1000000000' ||
+    /^0+$/.test(acctRaw.replace(/\D/g, ''));
+  const rawAccountNo = isPlaceholderAccount ? fallbackRawNumber : acctRaw;
+  const accountNoDisplay = formatAccountNumber(rawAccountNo);
+  const routingDisplay = selectedAccount?.routingNumber || VALTIER_ROUTING_NUMBER;
+  const rawIban = selectedAccount?.iban?.trim() || '';
+  const isPlaceholderIban =
+    !rawIban ||
+    rawIban.toUpperCase().includes('XX00') ||
+    rawIban.includes('0000 0000');
+  const ibanDisplay = isPlaceholderIban
+    ? formatIbanFromAccount(rawAccountNo)
+    : rawIban;
+  const swiftDisplay =
+    !selectedAccount?.swift ||
+    selectedAccount.swift.toUpperCase().includes('SAMPLE')
+      ? VALTIER_SWIFT
+      : selectedAccount.swift;
+  const clientNoDisplay = profile.clientNumber || 'C-482910';
+  const bankAddressDisplay = VALTIER_BANK_ADDRESS;
+  const accountTypeDisplay = selectedAccount
+    ? `${selectedAccount.name} (${selectedAccount.type} Account)`
+    : 'Private Savings Account';
+
+  const activeCryptoMethods = cryptoAddresses.filter(
+    (c) => c.active && c.address.trim().length > 0
+  );
 
   const copyValue = (key: string, value: string) => {
     navigator.clipboard?.writeText(value).catch(() => {});
@@ -58,22 +121,23 @@ export function DepositView({ profile, accounts, onRecordDeposit }: DepositViewP
   };
 
   const fullDetailsText = [
-    'SAMPLE PRIVATE BANK — CLIENT ACCOUNT DETAILS',
+    `${VALTIER_BANK_NAME.toUpperCase()} — CLIENT ACCOUNT DETAILS`,
     `Account Holder: ${profile.fullName}`,
     `Account No.: ${accountNoDisplay}`,
+    `Routing No. (ABA): ${routingDisplay}`,
     `IBAN: ${ibanDisplay}`,
     `SWIFT / BIC: ${swiftDisplay}`,
     'Currency: USD',
     `Client No.: ${clientNoDisplay}`,
     `Bank Address: ${bankAddressDisplay}`,
-    'Account Type: Private Current Account',
+    `Account Type: ${accountTypeDisplay}`,
   ].join('\n');
 
   const handleShareDetails = () => {
     if (navigator.share) {
       navigator
         .share({
-          title: 'Client Account Details',
+          title: `${VALTIER_BANK_NAME} — Client Account Details`,
           text: fullDetailsText,
         })
         .catch(() => {
@@ -91,33 +155,102 @@ export function DepositView({ profile, accounts, onRecordDeposit }: DepositViewP
   const handleConfirmCryptoDeposit = (e: FormEvent) => {
     e.preventDefault();
     if (!activeCrypto) return;
+    setDepositError(null);
     const amt = Number(depositAmount);
-    if (!amt || amt <= 0) return;
+    if (!Number.isFinite(amt) || amt <= 0) {
+      setDepositError('Please enter a valid deposit amount.');
+      return;
+    }
+    if (activeCrypto.minDeposit > 0 && amt < activeCrypto.minDeposit) {
+      setDepositError(
+        `Minimum deposit for ${activeCrypto.name} (${activeCrypto.ticker}) is $${activeCrypto.minDeposit.toFixed(2)}.`
+      );
+      return;
+    }
+    const targetAccId = depositAccountId || selectedAccount?.id || accounts[0]?.id || '';
+    if (!targetAccId) {
+      setDepositError('Please select an account to credit.');
+      return;
+    }
     onRecordDeposit({
-      accountId: depositAccountId || primaryAccount?.id || 'a1',
+      accountId: targetAccId,
       amount: amt,
-      method: `${activeCrypto.name} (${activeCrypto.ticker}) Deposit`,
+      method: `${activeCrypto.name} (${activeCrypto.ticker} · ${activeCrypto.network}) Deposit`,
+      reference: depositTxHash.trim() || undefined,
+      status: 'pending',
     });
+    setDepositTxHash('');
     setActiveCrypto(null);
+  };
+
+  const handleConfirmBankDeposit = (e: FormEvent) => {
+    e.preventDefault();
+    setBankDepositError(null);
+    const amt = Number(bankDepositAmount);
+    if (!Number.isFinite(amt) || amt <= 0) {
+      setBankDepositError('Please enter a valid deposit amount.');
+      return;
+    }
+    const targetAccId = depositAccountId || selectedAccount?.id || accounts[0]?.id || '';
+    if (!targetAccId) {
+      setBankDepositError('Please select an account to credit.');
+      return;
+    }
+    onRecordDeposit({
+      accountId: targetAccId,
+      amount: amt,
+      method: 'Bank Transfer Deposit',
+      reference: bankDepositRef.trim() || undefined,
+      status: 'pending',
+    });
+    setBankDepositAmount('');
+    setBankDepositRef('');
+    setShowBankDepositModal(false);
   };
 
   return (
     <div className="container mx-auto py-8 max-w-2xl space-y-6">
       <div className="text-card-foreground border-0 shadow-lg rounded-3xl overflow-hidden bg-white dark:bg-gray-800">
         <div className="p-6 sm:p-8">
-          <div className="flex items-start justify-between pb-5 border-b border-gray-100 dark:border-gray-700/80">
+          <div className="flex items-start justify-between pb-5 border-b border-gray-100 dark:border-gray-700/80 gap-4">
             <div>
               <span className="text-[11px] font-bold uppercase tracking-wider text-[#00b47d]">
                 Official Client Account Details
               </span>
               <h2 className="text-lg sm:text-xl font-extrabold text-gray-900 dark:text-white mt-0.5 tracking-tight uppercase">
-                SAMPLE PRIVATE BANK — CLIENT ACCOUNT DETAILS
+                {VALTIER_BANK_NAME} — Client Account Details
               </h2>
             </div>
             <div className="h-11 w-11 rounded-2xl bg-[#e6f7f2] dark:bg-[#00b47d]/20 flex items-center justify-center text-[#00b47d] shrink-0">
               <Landmark className="h-6 w-6" />
             </div>
           </div>
+
+          {accounts.length > 1 && (
+            <div className="mt-4 pb-2 flex flex-wrap items-center gap-2">
+              {accounts.map((acc) => {
+                const isSelected = acc.id === selectedAccount?.id;
+                return (
+                  <button
+                    key={acc.id}
+                    type="button"
+                    onClick={() => {
+                      setSelectedAccountId(acc.id);
+                      setDepositAccountId(acc.id);
+                    }}
+                    className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                      isSelected
+                        ? 'bg-[#00c288] text-white'
+                        : 'bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 hover:bg-accent'
+                    }`}
+                  >
+                    <span>{acc.name}</span>
+                    <span className="font-mono opacity-90">{acc.maskedNumber}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
 
           <div className="divide-y divide-dashed divide-gray-200 dark:divide-gray-700 my-2">
             <div className="py-3.5 flex items-center justify-between gap-3">
@@ -157,18 +290,46 @@ export function DepositView({ profile, accounts, onRecordDeposit }: DepositViewP
                   <p className="text-xs text-gray-500 dark:text-gray-400 font-medium">
                     Account No.
                   </p>
-                  <p className="text-base sm:text-xl font-bold tracking-tight text-gray-900 dark:text-white">
+                  <p className="text-base sm:text-xl font-bold tracking-tight text-gray-900 dark:text-white font-mono">
                     {accountNoDisplay}
                   </p>
                 </div>
               </div>
               <button
                 type="button"
-                onClick={() => copyValue('acct', accountNoDisplay)}
+                onClick={() => copyValue('acct', rawAccountNo)}
                 className="inline-flex items-center justify-center gap-2 whitespace-nowrap font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 h-8 px-2 text-xs text-gray-400 hover:text-[#00b47d] hover:bg-[#e6f7f2] dark:hover:bg-[#00b47d]/20 rounded-lg"
                 title="Copy Account Number"
               >
                 {copiedKey === 'acct' ? (
+                  <Check className="h-4 w-4 text-[#00b47d]" />
+                ) : (
+                  <Copy className="h-4 w-4" />
+                )}
+              </button>
+            </div>
+
+            <div className="py-3.5 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="h-10 w-10 rounded-2xl bg-[#e6f7f2] dark:bg-[#00b47d]/20 flex items-center justify-center text-[#00b47d] font-bold text-xs shrink-0">
+                  ABA
+                </div>
+                <div>
+                  <p className="text-xs text-gray-500 dark:text-gray-400 font-medium">
+                    Routing Number
+                  </p>
+                  <p className="text-sm sm:text-base font-bold text-gray-900 dark:text-white font-mono">
+                    {routingDisplay}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => copyValue('routing', routingDisplay)}
+                className="inline-flex items-center justify-center gap-2 whitespace-nowrap font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 h-8 px-2 text-xs text-gray-400 hover:text-[#00b47d] hover:bg-[#e6f7f2] dark:hover:bg-[#00b47d]/20 rounded-lg"
+                title="Copy Routing Number"
+              >
+                {copiedKey === 'routing' ? (
                   <Check className="h-4 w-4 text-[#00b47d]" />
                 ) : (
                   <Copy className="h-4 w-4" />
@@ -233,12 +394,12 @@ export function DepositView({ profile, accounts, onRecordDeposit }: DepositViewP
             <div className="py-3.5 flex items-center justify-between gap-3">
               <div className="flex items-center gap-3">
                 <div className="h-10 w-10 rounded-2xl bg-gray-50 dark:bg-gray-700 flex items-center justify-center text-gray-700 dark:text-gray-200 font-bold text-xs shrink-0">
-                  CHF
+                  USD
                 </div>
                 <div>
                   <p className="text-xs text-gray-500 dark:text-gray-400 font-medium">Currency</p>
                   <p className="text-sm sm:text-base font-bold text-gray-900 dark:text-white">
-                    USD
+                    USD — US Dollar
                   </p>
                 </div>
               </div>
@@ -296,7 +457,7 @@ export function DepositView({ profile, accounts, onRecordDeposit }: DepositViewP
                     Account Type
                   </p>
                   <p className="text-sm sm:text-base font-bold text-gray-900 dark:text-white">
-                    Private Current Account
+                    {accountTypeDisplay}
                   </p>
                 </div>
               </div>
@@ -331,49 +492,96 @@ export function DepositView({ profile, accounts, onRecordDeposit }: DepositViewP
             <li className="flex gap-3">
               <span className="font-bold text-[#00b47d]">1.</span>
               <span className="leading-relaxed">
-                Copy the account details above—Account No. {accountNoDisplay} or IBAN {ibanDisplay}
+                Copy the account details above — Account No.{' '}
+                <span className="font-mono font-semibold text-gray-900 dark:text-white">
+                  {accountNoDisplay}
+                </span>{' '}
+                or IBAN{' '}
+                <span className="font-mono font-semibold text-gray-900 dark:text-white">
+                  {ibanDisplay}
+                </span>
               </span>
             </li>
             <li className="flex gap-3">
               <span className="font-bold text-[#00b47d]">2.</span>
               <span className="leading-relaxed">
-                Open the bank app you want to transfer money from
+                Open the bank app or institution you want to transfer funds from
               </span>
             </li>
             <li className="flex gap-3">
               <span className="font-bold text-[#00b47d]">3.</span>
               <span className="leading-relaxed">
-                Transfer the details amount to this Account
+                Transfer the desired amount using SWIFT{' '}
+                <span className="font-mono font-semibold text-gray-900 dark:text-white">
+                  {swiftDisplay}
+                </span>{' '}
+                and your Client No.{' '}
+                <span className="font-mono font-semibold text-gray-900 dark:text-white">
+                  {clientNoDisplay}
+                </span>{' '}
+                as reference
               </span>
             </li>
           </ol>
+          <div className="mt-6 pt-4 border-t border-gray-100 dark:border-gray-700/80">
+            <button
+              type="button"
+              onClick={() => {
+                setBankDepositError(null);
+                setShowBankDepositModal(true);
+              }}
+              className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full bg-[#00c288] hover:bg-[#00a876] text-white h-12 px-6 font-semibold text-sm w-full transition-colors"
+            >
+              Submit Bank Transfer Deposit
+            </button>
+          </div>
         </div>
       </div>
 
       <div className="text-card-foreground border-0 shadow-md rounded-3xl bg-white dark:bg-gray-800">
         <div className="p-6 sm:p-8">
-          <h3 className="font-bold text-gray-900 dark:text-white mb-6 text-base sm:text-lg leading-relaxed">
-            Click on any of the crypto methods below to be taken directly to deposit.
+          <h3 className="font-bold text-gray-900 dark:text-white mb-2 text-base sm:text-lg leading-relaxed">
+            Cryptocurrency Deposit
           </h3>
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
-            {CRYPTO_METHODS.map((crypto) => (
-              <div
-                key={crypto.ticker}
-                onClick={() => setActiveCrypto(crypto)}
-                className="flex flex-col items-center justify-center p-4 bg-gray-50 dark:bg-gray-800/50 rounded-2xl hover:bg-gray-100 dark:hover:bg-gray-700/50 transition-colors cursor-pointer group"
-              >
-                <div className="h-14 w-14 rounded-full bg-white dark:bg-gray-700 shadow-sm flex items-center justify-center mb-3 group-hover:scale-105 transition-transform overflow-hidden">
-                  <span className="font-bold text-gray-600 dark:text-gray-300">{crypto.code}</span>
-                </div>
-                <h4 className="text-sm font-semibold text-gray-900 dark:text-white text-center line-clamp-1">
-                  {crypto.name}
-                </h4>
-                <span className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
-                  {crypto.ticker}
-                </span>
-              </div>
-            ))}
-          </div>
+          <p className="text-sm text-gray-500 dark:text-gray-400 mb-6">
+            Select an active cryptocurrency method below to view the official deposit wallet address and submit your deposit.
+          </p>
+
+          {activeCryptoMethods.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-gray-200 dark:border-gray-700 p-6 text-center text-sm text-gray-500 dark:text-gray-400">
+              No cryptocurrency deposit addresses are currently enabled. Please use the bank transfer details above or contact support.
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+              {activeCryptoMethods.map((crypto) => {
+                const badgeText = crypto.ticker.slice(0, 4).toUpperCase();
+                return (
+                  <div
+                    key={crypto.id}
+                    onClick={() => {
+                      setActiveCrypto(crypto);
+                      setDepositError(null);
+                      setDepositTxHash('');
+                      if (crypto.minDeposit > 0 && Number(depositAmount) < crypto.minDeposit) {
+                        setDepositAmount(String(crypto.minDeposit));
+                      }
+                    }}
+                    className="flex flex-col items-center justify-center p-4 bg-gray-50 dark:bg-gray-800/50 rounded-2xl hover:bg-gray-100 dark:hover:bg-gray-700/50 transition-colors cursor-pointer group border border-transparent hover:border-primary"
+                  >
+                    <div className="h-14 w-14 rounded-full bg-white dark:bg-gray-700 shadow-sm flex items-center justify-center mb-3 group-hover:scale-105 transition-transform overflow-hidden">
+                      <span className="font-bold text-xs text-[#00b47d]">{badgeText}</span>
+                    </div>
+                    <h4 className="text-sm font-semibold text-gray-900 dark:text-white text-center line-clamp-1">
+                      {crypto.name}
+                    </h4>
+                    <span className="text-xs text-gray-500 dark:text-gray-400 mt-0.5 text-center line-clamp-1">
+                      {crypto.network}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       </div>
 
@@ -383,7 +591,7 @@ export function DepositView({ profile, accounts, onRecordDeposit }: DepositViewP
           onClick={() => setActiveCrypto(null)}
         >
           <div
-            className="w-full max-w-md rounded-lg border bg-card text-card-foreground shadow-lg p-6 space-y-4"
+            className="w-full max-w-md rounded-lg border bg-card text-card-foreground shadow-lg p-6 space-y-4 max-h-[90vh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">
@@ -402,18 +610,48 @@ export function DepositView({ profile, accounts, onRecordDeposit }: DepositViewP
               </button>
             </div>
 
-            <div className="rounded-lg border p-3 bg-muted/40 space-y-1.5">
-              <p className="text-xs text-muted-foreground">Wallet Deposit Address</p>
+            <div className="rounded-lg border p-3 bg-muted/40 space-y-2">
+              <p className="text-xs font-medium text-muted-foreground">
+                Official {activeCrypto.ticker} Deposit Address ({activeCrypto.network})
+              </p>
               <div className="flex items-center justify-between gap-2">
                 <p className="text-xs font-mono break-all">{activeCrypto.address}</p>
                 <button
                   type="button"
-                  onClick={() => copyValue('crypto', activeCrypto.address)}
-                  className="shrink-0 rounded-md border border-input bg-background px-2 py-1 text-xs hover:bg-accent"
+                  onClick={() => copyValue('crypto-addr', activeCrypto.address)}
+                  className="shrink-0 rounded-md border border-input bg-background px-2.5 py-1 text-xs font-medium hover:bg-accent"
                 >
-                  {copiedKey === 'crypto' ? 'Copied' : 'Copy'}
+                  {copiedKey === 'crypto-addr' ? 'Copied' : 'Copy'}
                 </button>
               </div>
+
+              {activeCrypto.memoTag && (
+                <div className="pt-2 border-t border-border">
+                  <p className="text-xs font-medium text-muted-foreground">Memo / Destination Tag</p>
+                  <div className="flex items-center justify-between gap-2 mt-1">
+                    <p className="text-xs font-mono break-all">{activeCrypto.memoTag}</p>
+                    <button
+                      type="button"
+                      onClick={() => copyValue('crypto-memo', activeCrypto.memoTag || '')}
+                      className="shrink-0 rounded-md border border-input bg-background px-2.5 py-1 text-xs font-medium hover:bg-accent"
+                    >
+                      {copiedKey === 'crypto-memo' ? 'Copied' : 'Copy'}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {activeCrypto.minDeposit > 0 && (
+                <p className="text-xs text-muted-foreground pt-1">
+                  Minimum deposit: <strong>${activeCrypto.minDeposit.toFixed(2)} USD</strong>
+                </p>
+              )}
+
+              {activeCrypto.instructions && (
+                <p className="text-xs text-muted-foreground pt-1 leading-relaxed">
+                  {activeCrypto.instructions}
+                </p>
+              )}
             </div>
 
             <form onSubmit={handleConfirmCryptoDeposit} className="space-y-4">
@@ -441,7 +679,7 @@ export function DepositView({ profile, accounts, onRecordDeposit }: DepositViewP
                 <input
                   id="crypto-amount"
                   type="number"
-                  min="1"
+                  min={activeCrypto.minDeposit > 0 ? activeCrypto.minDeposit : 1}
                   step="0.01"
                   required
                   value={depositAmount}
@@ -449,6 +687,24 @@ export function DepositView({ profile, accounts, onRecordDeposit }: DepositViewP
                   className="mt-1.5 flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                 />
               </div>
+              <div>
+                <label className="text-sm font-medium" htmlFor="crypto-txhash">
+                  Transaction Hash / Reference (Optional)
+                </label>
+                <input
+                  id="crypto-txhash"
+                  type="text"
+                  placeholder="Paste blockchain transaction hash"
+                  value={depositTxHash}
+                  onChange={(e) => setDepositTxHash(e.target.value)}
+                  className="mt-1.5 flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm font-mono"
+                />
+              </div>
+              {depositError && (
+                <div className="rounded-md border border-red-200 bg-red-50 dark:bg-red-900/20 dark:border-red-800 px-3 py-2 text-xs text-red-700 dark:text-red-300">
+                  {depositError}
+                </div>
+              )}
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
@@ -461,7 +717,104 @@ export function DepositView({ profile, accounts, onRecordDeposit }: DepositViewP
                   type="submit"
                   className="inline-flex items-center justify-center rounded-md bg-[#00c288] hover:bg-[#00a876] text-white h-10 px-4 text-sm font-medium"
                 >
-                  Confirm Deposit
+                  Submit Deposit
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {showBankDepositModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
+          onClick={() => setShowBankDepositModal(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-lg border bg-card text-card-foreground shadow-lg p-6 space-y-4 max-h-[90vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-lg font-semibold">Bank Transfer Deposit</h3>
+                <p className="text-xs text-muted-foreground">
+                  Record your incoming bank transfer deposit
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowBankDepositModal(false)}
+                className="rounded-md p-1 text-muted-foreground hover:bg-accent"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleConfirmBankDeposit} className="space-y-4">
+              <div>
+                <label className="text-sm font-medium" htmlFor="bank-dep-acct">
+                  Credit Account
+                </label>
+                <select
+                  id="bank-dep-acct"
+                  value={depositAccountId}
+                  onChange={(e) => setDepositAccountId(e.target.value)}
+                  className="mt-1.5 flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                >
+                  {accounts.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name} ({a.maskedNumber}) — ${a.balance.toFixed(2)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="text-sm font-medium" htmlFor="bank-dep-amount">
+                  Deposit Amount (USD)
+                </label>
+                <input
+                  id="bank-dep-amount"
+                  type="number"
+                  min="1"
+                  step="0.01"
+                  required
+                  placeholder="Enter amount"
+                  value={bankDepositAmount}
+                  onChange={(e) => setBankDepositAmount(e.target.value)}
+                  className="mt-1.5 flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label className="text-sm font-medium" htmlFor="bank-dep-ref">
+                  Transfer Reference / Sender Bank (Optional)
+                </label>
+                <input
+                  id="bank-dep-ref"
+                  type="text"
+                  placeholder="e.g. Wire reference or sender bank"
+                  value={bankDepositRef}
+                  onChange={(e) => setBankDepositRef(e.target.value)}
+                  className="mt-1.5 flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                />
+              </div>
+              {bankDepositError && (
+                <div className="rounded-md border border-red-200 bg-red-50 dark:bg-red-900/20 dark:border-red-800 px-3 py-2 text-xs text-red-700 dark:text-red-300">
+                  {bankDepositError}
+                </div>
+              )}
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowBankDepositModal(false)}
+                  className="inline-flex items-center justify-center rounded-md border border-input bg-background hover:bg-accent h-10 px-4 text-sm font-medium"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="inline-flex items-center justify-center rounded-md bg-[#00c288] hover:bg-[#00a876] text-white h-10 px-4 text-sm font-medium"
+                >
+                  Submit Deposit
                 </button>
               </div>
             </form>
@@ -476,7 +829,7 @@ interface TransfersViewProps {
   accounts: BankAccount[];
   initialSourceAccountId?: string;
   onExecuteTransfer: (payload: {
-    mode: 'internal' | 'local' | 'international';
+    mode: 'internal' | 'local' | 'international' | 'withdrawal';
     sourceAccountId: string;
     targetAccountId?: string;
     recipientName?: string;
@@ -492,7 +845,9 @@ export function TransfersView({
   initialSourceAccountId,
   onExecuteTransfer,
 }: TransfersViewProps) {
-  const [activeTab, setActiveTab] = useState<'internal' | 'local' | 'international'>('internal');
+  const [activeTab, setActiveTab] = useState<
+    'internal' | 'local' | 'international' | 'withdrawal'
+  >('internal');
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
@@ -525,11 +880,19 @@ export function TransfersView({
   const [intlAcctNum, setIntlAcctNum] = useState('');
   const [intlRef, setIntlRef] = useState('');
 
+  // Withdrawal tab state
+  const [wdSource, setWdSource] = useState(initialSourceAccountId || '');
+  const [wdAmount, setWdAmount] = useState('');
+  const [wdDest, setWdDest] = useState('');
+  const [wdBank, setWdBank] = useState('');
+  const [wdRef, setWdRef] = useState('');
+
   useEffect(() => {
     if (initialSourceAccountId) {
       setIntSource(initialSourceAccountId);
       setLocSource(initialSourceAccountId);
       setIntlSource(initialSourceAccountId);
+      setWdSource(initialSourceAccountId);
     }
   }, [initialSourceAccountId]);
 
@@ -603,7 +966,7 @@ export function TransfersView({
     if (err) {
       setError(err);
     } else {
-      setSuccess(`Local transfer of $${amt.toFixed(2)} to ${locRecipName} submitted.`);
+      setSuccess(`Local transfer of $${amt.toFixed(2)} to ${locRecipName} submitted — Pending.`);
       setLocAmount('');
       setLocRef('');
       setLocMsg('');
@@ -635,9 +998,46 @@ export function TransfersView({
     if (err) {
       setError(err);
     } else {
-      setSuccess(`International transfer of $${amt.toFixed(2)} to ${intlRecipName} submitted.`);
+      setSuccess(`International transfer of $${amt.toFixed(2)} to ${intlRecipName} submitted — Pending.`);
       setIntlAmount('');
       setIntlRef('');
+    }
+  };
+
+  const handleSubmitWithdrawal = (e: FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setSuccess(null);
+    if (!wdSource) {
+      setError('Please select a source account.');
+      return;
+    }
+    const amt = Number(wdAmount);
+    if (!amt || amt <= 0) {
+      setError('Enter a valid withdrawal amount.');
+      return;
+    }
+    if (!wdDest.trim()) {
+      setError('Please enter a payout destination.');
+      return;
+    }
+    const err = onExecuteTransfer({
+      mode: 'withdrawal',
+      sourceAccountId: wdSource,
+      recipientName: wdDest.trim(),
+      bankName: wdBank.trim() || undefined,
+      amount: amt,
+      description: wdRef.trim() || `Withdrawal to ${wdDest.trim()}`,
+      category: 'Withdrawal',
+    });
+    if (err) {
+      setError(err);
+    } else {
+      setSuccess(`Withdrawal of $${amt.toFixed(2)} submitted — Pending.`);
+      setWdAmount('');
+      setWdDest('');
+      setWdBank('');
+      setWdRef('');
     }
   };
 
@@ -645,7 +1045,7 @@ export function TransfersView({
     <div className="min-h-screen bg-background p-4 md:p-6">
       <div className="rounded-lg border bg-card text-card-foreground shadow-sm max-w-2xl mx-auto">
         <div className="flex flex-col space-y-1.5 p-6">
-          <div className="text-2xl font-semibold leading-none tracking-tight">Transfer Funds</div>
+          <div className="text-2xl font-semibold leading-none tracking-tight">Transfer &amp; Withdraw Funds</div>
         </div>
 
         <div className="p-6 pt-0">
@@ -653,13 +1053,14 @@ export function TransfersView({
             <div
               role="tablist"
               aria-orientation="horizontal"
-              className="items-center justify-center rounded-md bg-muted p-1 text-muted-foreground grid w-full grid-cols-1 sm:grid-cols-3 h-auto gap-2 sm:gap-0"
+              className="items-center justify-center rounded-md bg-muted p-1 text-muted-foreground grid w-full grid-cols-2 md:grid-cols-4 h-auto gap-2 sm:gap-0"
             >
               {(
                 [
                   { id: 'internal', label: 'Internal' },
                   { id: 'local', label: 'Local' },
                   { id: 'international', label: 'International' },
+                  { id: 'withdrawal', label: 'Withdraw' },
                 ] as const
               ).map((tab) => {
                 const isActive = activeTab === tab.id;
@@ -914,12 +1315,12 @@ export function TransfersView({
                     </div>
                     <div>
                       <label className={labelCls} htmlFor="swiss_iban">
-                        Swiss IBAN (CHxx xxxx xxxx xxxx xxxx x)
+                        Recipient IBAN / Account Number
                       </label>
                       <input
                         id="swiss_iban"
                         required
-                        placeholder="CH93 0076 2011 6238 5295 7"
+                        placeholder="Enter recipient IBAN or account number"
                         value={locIban}
                         onChange={(e) => setLocIban(e.target.value)}
                         className={inputCls}
@@ -1118,6 +1519,101 @@ export function TransfersView({
                 </form>
               </div>
             )}
+
+            {activeTab === 'withdrawal' && (
+              <div role="tabpanel" className="mt-2">
+                <form onSubmit={handleSubmitWithdrawal} className="space-y-4 mt-4">
+                  <div>
+                    <label className={labelCls} htmlFor="source_account_wd">
+                      Source Account
+                    </label>
+                    <div className="relative">
+                      <select
+                        id="source_account_wd"
+                        required
+                        value={wdSource}
+                        onChange={(e) => setWdSource(e.target.value)}
+                        className={selectCls}
+                      >
+                        <option value="">Select source account</option>
+                        {accounts.map((a) => (
+                          <option key={a.id} value={a.id}>
+                            {a.name} - {a.maskedNumber.replace(' ', '')} (${a.balance.toFixed(2)})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className={labelCls} htmlFor="amount_wd">
+                      Withdrawal Amount (USD)
+                    </label>
+                    <input
+                      id="amount_wd"
+                      type="number"
+                      step="0.01"
+                      min="0.01"
+                      required
+                      placeholder="Enter amount"
+                      value={wdAmount}
+                      onChange={(e) => setWdAmount(e.target.value)}
+                      className={inputCls}
+                    />
+                  </div>
+
+                  <div>
+                    <label className={labelCls} htmlFor="dest_wd">
+                      Payout Destination (Account / Wallet / Recipient)
+                    </label>
+                    <input
+                      id="dest_wd"
+                      type="text"
+                      required
+                      placeholder="Enter destination bank account, IBAN, or wallet address"
+                      value={wdDest}
+                      onChange={(e) => setWdDest(e.target.value)}
+                      className={inputCls}
+                    />
+                  </div>
+
+                  <div>
+                    <label className={labelCls} htmlFor="bank_wd">
+                      Destination Bank / Payout Method (Optional)
+                    </label>
+                    <input
+                      id="bank_wd"
+                      type="text"
+                      placeholder="e.g. External Bank, ACH, or Crypto Network"
+                      value={wdBank}
+                      onChange={(e) => setWdBank(e.target.value)}
+                      className={inputCls}
+                    />
+                  </div>
+
+                  <div>
+                    <label className={labelCls} htmlFor="ref_wd">
+                      Reference / Note (Optional)
+                    </label>
+                    <input
+                      id="ref_wd"
+                      type="text"
+                      placeholder="Enter note or reference"
+                      value={wdRef}
+                      onChange={(e) => setWdRef(e.target.value)}
+                      className={inputCls}
+                    />
+                  </div>
+
+                  <button
+                    type="submit"
+                    className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 bg-primary text-primary-foreground hover:bg-primary/90 h-10 px-4 py-2 w-full"
+                  >
+                    Submit Withdrawal
+                  </button>
+                </form>
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -1199,9 +1695,9 @@ export function WireTransferView({
     setCategory('');
   };
 
-  const handleConfirmWire = (authorized: boolean) => {
-    if (authorized && pinInput.trim() !== expectedPin) {
-      setPinError(`Incorrect PIN. (Demo PIN: ${expectedPin})`);
+  const handleConfirmWire = () => {
+    if (pinInput.trim() !== expectedPin) {
+      setPinError('Incorrect Transfer PIN. Please try again or update your PIN in Profile → Security.');
       return;
     }
     const err = onCreateWireTransfer({
@@ -1214,7 +1710,7 @@ export function WireTransferView({
       amount: Number(amount),
       description: description.trim() || `Wire transfer to ${bankName.trim()}`,
       category: category || 'Transfer',
-      authorized,
+      authorized: true,
     });
     if (err) {
       setPinError(err);
@@ -1222,9 +1718,7 @@ export function WireTransferView({
     }
     setShowPinModal(false);
     setFormSuccess(
-      authorized
-        ? `Wire transfer of $${Number(amount).toFixed(2)} authorized and dispatched.`
-        : `Wire transfer of $${Number(amount).toFixed(2)} saved as pending PIN authorization.`
+      `Wire transfer of $${Number(amount).toFixed(2)} submitted — Pending.`
     );
     resetForm();
   };
@@ -1439,8 +1933,8 @@ export function WireTransferView({
               </button>
             </div>
             <p className="text-sm text-muted-foreground">
-              Authorize wire transfer of <strong>${Number(amount).toFixed(2)}</strong> to{' '}
-              <strong>{bankName}</strong>. (Demo PIN: {expectedPin})
+              Enter your Transfer Authorization PIN to dispatch{' '}
+              <strong>${Number(amount).toFixed(2)}</strong> to <strong>{bankName}</strong>.
             </p>
             <input
               type="password"
@@ -1457,17 +1951,17 @@ export function WireTransferView({
             <div className="flex flex-col gap-2 pt-1">
               <button
                 type="button"
-                onClick={() => handleConfirmWire(true)}
+                onClick={handleConfirmWire}
                 className="inline-flex items-center justify-center rounded-md bg-primary text-primary-foreground hover:bg-primary/90 h-10 px-4 text-sm font-medium w-full"
               >
-                Verify PIN &amp; Send
+                Verify PIN &amp; Submit
               </button>
               <button
                 type="button"
-                onClick={() => handleConfirmWire(false)}
+                onClick={() => setShowPinModal(false)}
                 className="inline-flex items-center justify-center rounded-md border border-input bg-background hover:bg-accent h-10 px-4 text-sm font-medium w-full"
               >
-                Save as Pending
+                Cancel
               </button>
             </div>
           </div>
@@ -1479,33 +1973,12 @@ export function WireTransferView({
 
 interface PendingTransactionsViewProps {
   transactions: BankTransaction[];
-  expectedPin: string;
-  onAuthorizePending: (txId: string) => void;
 }
 
 export function PendingTransactionsView({
   transactions,
-  expectedPin,
-  onAuthorizePending,
 }: PendingTransactionsViewProps) {
-  const [selectedTx, setSelectedTx] = useState<BankTransaction | null>(null);
-  const [pinInput, setPinInput] = useState('');
-  const [pinError, setPinError] = useState<string | null>(null);
-
   const pendingTxs = transactions.filter((t) => t.status === 'pending');
-
-  const handleVerify = (e: FormEvent) => {
-    e.preventDefault();
-    if (!selectedTx) return;
-    if (pinInput.trim() !== expectedPin) {
-      setPinError(`Incorrect PIN. (Demo PIN: ${expectedPin})`);
-      return;
-    }
-    onAuthorizePending(selectedTx.id);
-    setSelectedTx(null);
-    setPinInput('');
-    setPinError(null);
-  };
 
   return (
     <div className="container mx-auto py-8">
@@ -1518,7 +1991,7 @@ export function PendingTransactionsView({
             </div>
           </div>
           <div className="text-sm text-muted-foreground">
-            Complete your pending wire transfers by entering your PIN
+            View your pending deposits, transfers, withdrawals, and payments.
           </div>
         </div>
 
@@ -1549,7 +2022,7 @@ export function PendingTransactionsView({
                     Status
                   </th>
                   <th className="h-12 px-4 text-left align-middle font-medium text-muted-foreground [&:has([role=checkbox])]:pr-0">
-                    Action
+                    Reference
                   </th>
                 </tr>
               </thead>
@@ -1560,7 +2033,7 @@ export function PendingTransactionsView({
                       colSpan={8}
                       className="p-8 text-center text-sm text-muted-foreground"
                     >
-                      No pending transactions awaiting PIN verification.
+                      No pending transactions.
                     </td>
                   </tr>
                 ) : (
@@ -1570,7 +2043,7 @@ export function PendingTransactionsView({
                       className="border-b transition-colors hover:bg-muted/50 data-[state=selected]:bg-muted"
                     >
                       <td className="p-4 align-middle [&:has([role=checkbox])]:pr-0">
-                        <div className="inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 text-foreground">
+                        <div className="inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold capitalize transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 text-foreground">
                           {tx.type}
                         </div>
                       </td>
@@ -1578,34 +2051,23 @@ export function PendingTransactionsView({
                         ${Math.abs(tx.amount).toFixed(2)}
                       </td>
                       <td className="p-4 align-middle [&:has([role=checkbox])]:pr-0 font-mono text-sm">
-                        {tx.fromAccount ?? ''}
+                        {tx.fromAccount ?? '—'}
                       </td>
                       <td className="p-4 align-middle [&:has([role=checkbox])]:pr-0 font-mono text-sm">
-                        {tx.toAccount ?? ''}
+                        {tx.toAccount ?? '—'}
                       </td>
                       <td className="p-4 align-middle [&:has([role=checkbox])]:pr-0 max-w-xs truncate">
                         {tx.description}
-                        {tx.senderEmail ? `Sender Email: ${tx.senderEmail}` : ''}
+                        {tx.senderEmail ? ` (${tx.senderEmail})` : ''}
                       </td>
                       <td className="p-4 align-middle [&:has([role=checkbox])]:pr-0">{tx.date}</td>
                       <td className="p-4 align-middle [&:has([role=checkbox])]:pr-0">
-                        <div className="inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 border-transparent bg-secondary text-secondary-foreground hover:bg-secondary/80">
+                        <div className="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold bg-amber-500/10 text-amber-600 dark:text-amber-400">
                           Pending
                         </div>
                       </td>
-                      <td className="p-4 align-middle [&:has([role=checkbox])]:pr-0">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSelectedTx(tx);
-                            setPinInput('');
-                            setPinError(null);
-                          }}
-                          className="inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 border border-input bg-background hover:bg-accent hover:text-accent-foreground h-9 rounded-md px-3"
-                        >
-                          <Lock className="h-4 w-4 mr-2" />
-                          Continue
-                        </button>
+                      <td className="p-4 align-middle [&:has([role=checkbox])]:pr-0 font-mono text-xs text-muted-foreground">
+                        {tx.reference || tx.id}
                       </td>
                     </tr>
                   ))
@@ -1615,66 +2077,6 @@ export function PendingTransactionsView({
           </div>
         </div>
       </div>
-
-      {selectedTx && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
-          onClick={() => setSelectedTx(null)}
-        >
-          <div
-            className="w-full max-w-sm rounded-lg border bg-card text-card-foreground shadow-lg p-6 space-y-4"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Lock className="h-5 w-5 text-primary" />
-                <h3 className="text-lg font-semibold">Authorize Transaction</h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSelectedTx(null)}
-                className="rounded-md p-1 text-muted-foreground hover:bg-accent"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-            <p className="text-sm text-muted-foreground">
-              Enter your transfer PIN to complete transaction <strong>{selectedTx.id}</strong> for{' '}
-              <strong>${Math.abs(selectedTx.amount).toFixed(2)}</strong>. (Demo PIN: {expectedPin})
-            </p>
-            <form onSubmit={handleVerify} className="space-y-3">
-              <input
-                type="password"
-                maxLength={6}
-                required
-                placeholder="Enter PIN"
-                value={pinInput}
-                onChange={(e) => {
-                  setPinInput(e.target.value);
-                  setPinError(null);
-                }}
-                className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-center font-mono text-lg tracking-widest"
-              />
-              {pinError && <p className="text-xs text-red-600">{pinError}</p>}
-              <div className="flex justify-end gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => setSelectedTx(null)}
-                  className="inline-flex items-center justify-center rounded-md border border-input bg-background hover:bg-accent h-10 px-4 text-sm font-medium"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="inline-flex items-center justify-center rounded-md bg-primary text-primary-foreground hover:bg-primary/90 h-10 px-4 text-sm font-medium"
-                >
-                  Verify &amp; Approve
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

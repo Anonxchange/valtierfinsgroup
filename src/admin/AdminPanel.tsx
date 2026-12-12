@@ -13,6 +13,7 @@ import {
   Menu,
   MessageSquare,
   Moon,
+  RotateCcw,
   Search,
   Send,
   Shield,
@@ -31,6 +32,7 @@ import {
   AdminAuditLog,
   BankAccount,
   BankTransaction,
+  CryptoDepositAddress,
   KycInfo,
   MemberAccountStatus,
   MemberRecord,
@@ -38,15 +40,22 @@ import {
   TransactionStatus,
   TransactionType,
   UserRole,
+  VALTIER_ROUTING_NUMBER,
+  VALTIER_SWIFT,
   VirtualCard,
   formatCurrency,
+  formatDateLabel,
+  formatIbanFromAccount,
   formatNow,
+  generateUniqueAccountNumber,
+  toDateTimeLocalValue,
 } from '../types/banking';
 import { PageId } from '../types/routes';
 import {
   AdminAccountsTab,
   AdminActions,
   AdminCardsTab,
+  AdminCryptoDepositsTab,
   AdminKycTab,
   AdminNotificationsTab,
   AdminSupportTab,
@@ -58,6 +67,7 @@ type AdminTabId =
   | 'users'
   | 'accounts'
   | 'transactions'
+  | 'crypto'
   | 'cards'
   | 'kyc'
   | 'notifications'
@@ -118,6 +128,14 @@ export function AdminPanel({
   const [showAddUserModal, setShowAddUserModal] = useState(false);
   const [editingMember, setEditingMember] = useState<MemberRecord | null>(null);
   const [deletingMember, setDeletingMember] = useState<MemberRecord | null>(null);
+  const [clearingMember, setClearingMember] = useState<MemberRecord | null>(null);
+  const [clearIncludeNotifs, setClearIncludeNotifs] = useState(false);
+  const [resettingMember, setResettingMember] = useState<MemberRecord | null>(null);
+  const [overviewDeclineTx, setOverviewDeclineTx] = useState<{
+    member: MemberRecord;
+    tx: BankTransaction;
+  } | null>(null);
+  const [overviewDeclineReason, setOverviewDeclineReason] = useState('');
   const [balanceModal, setBalanceModal] = useState<{
     memberId: string;
     accountId: string;
@@ -161,6 +179,7 @@ export function AdminPanel({
   const [balMode, setBalMode] = useState<'credit' | 'debit' | 'set'>('credit');
   const [balAmount, setBalAmount] = useState('5000');
   const [balDesc, setBalDesc] = useState('Admin Balance Top-Up');
+  const [balDate, setBalDate] = useState(() => toDateTimeLocalValue());
   const [balRecordTx, setBalRecordTx] = useState(true);
   const [balNotify, setBalNotify] = useState(true);
 
@@ -208,6 +227,7 @@ export function AdminPanel({
     setBalMode('credit');
     setBalAmount('5000');
     setBalDesc('Admin Balance Top-Up');
+    setBalDate(toDateTimeLocalValue());
     setBalRecordTx(true);
     setBalNotify(true);
     setBalanceModal({ memberId: m.id, accountId: accId });
@@ -226,7 +246,7 @@ export function AdminPanel({
       targetMember.accounts[0];
     if (!targetAcc) return;
 
-    const now = formatNow();
+    const chosenDate = formatDateLabel(balDate || undefined);
     const delta =
       balMode === 'credit'
         ? numeric
@@ -252,8 +272,8 @@ export function AdminPanel({
               amount: delta,
               status: 'approved' as TransactionStatus,
               category: delta >= 0 ? 'Income' : 'Adjustment',
-              date: now.full,
-              dateShort: now.short,
+              date: chosenDate.full,
+              dateShort: chosenDate.short,
               description:
                 balDesc.trim() ||
                 (balMode === 'set'
@@ -279,7 +299,7 @@ export function AdminPanel({
               title:
                 delta >= 0 ? 'Account Credited' : 'Account Balance Adjusted',
               message: `${targetAcc.name} (${targetAcc.maskedNumber}) balance updated to ${formatCurrency(nextBalance)}${balDesc.trim() ? ` — ${balDesc.trim()}` : ''}.`,
-              date: now.locale,
+              date: chosenDate.locale,
               read: false,
             },
             ...m.notifications,
@@ -300,6 +320,7 @@ export function AdminPanel({
       account: targetAcc.name,
       mode: balMode,
       newBalance: nextBalance,
+      date: chosenDate.full,
     });
     onToast(
       `Updated ${targetMember.profile.fullName}'s ${targetAcc.name} balance to ${formatCurrency(nextBalance)}.`
@@ -319,8 +340,8 @@ export function AdminPanel({
       `${first}${last}`.toLowerCase().replace(/[^a-z0-9]/g, '');
     const now = formatNow();
     const id = `mem-${Date.now()}`;
-    const accNum1 = `1000${randomDigits(6)}`;
-    const accNum2 = `1000${randomDigits(6)}`;
+    const accNum1 = generateUniqueAccountNumber('40');
+    const accNum2 = generateUniqueAccountNumber('41');
     const savBal = Math.max(0, Number(addSavingsBalance) || 0);
     const chkBal = Math.max(0, Number(addCheckingBalance) || 0);
     const todayIso = new Date().toISOString().slice(0, 10);
@@ -339,7 +360,7 @@ export function AdminPanel({
         username,
         email,
         phone: addPhone.trim(),
-        addressLine1: '100 Financial Plaza',
+        addressLine1: '',
         addressLine2: '',
         city: addCity.trim() || 'New York',
         state: 'NY',
@@ -356,9 +377,9 @@ export function AdminPanel({
           type: 'Savings',
           accountNumber: accNum1,
           maskedNumber: `**** ${accNum1.slice(-4)}`,
-          routingNumber: '251480576',
-          iban: `US89 VALT 2514 8057 60${accNum1.slice(-6)}`,
-          swift: 'VALTUS33',
+          routingNumber: VALTIER_ROUTING_NUMBER,
+          iban: formatIbanFromAccount(accNum1),
+          swift: VALTIER_SWIFT,
           balance: savBal,
           status: 'Active',
           openedAt: todayIso,
@@ -369,9 +390,9 @@ export function AdminPanel({
           type: 'Checking',
           accountNumber: accNum2,
           maskedNumber: `**** ${accNum2.slice(-4)}`,
-          routingNumber: '251480576',
-          iban: `US89 VALT 2514 8057 60${accNum2.slice(-6)}`,
-          swift: 'VALTUS33',
+          routingNumber: VALTIER_ROUTING_NUMBER,
+          iban: formatIbanFromAccount(accNum2),
+          swift: VALTIER_SWIFT,
           balance: chkBal,
           status: 'Active',
           openedAt: todayIso,
@@ -381,7 +402,7 @@ export function AdminPanel({
         savBal > 0
           ? [
               {
-                id: `#x-${randomDigits(4)}`,
+                id: `#tx-${Date.now().toString(36).toUpperCase()}-${randomDigits(3)}`,
                 type: 'deposit',
                 amount: savBal,
                 status: 'approved',
@@ -525,6 +546,7 @@ export function AdminPanel({
       const nextActive =
         prev.activeMemberId === targetId ? remaining[0].id : prev.activeMemberId;
       return {
+        ...prev,
         members: remaining,
         activeMemberId: nextActive,
       };
@@ -535,6 +557,64 @@ export function AdminPanel({
     });
     setDeletingMember(null);
     onToast(`Deleted member ${targetName} and all associated records.`);
+  };
+
+  const handleSaveCryptoAddress = (payload: Omit<CryptoDepositAddress, 'updatedAt'>) => {
+    const nowIso = new Date().toISOString();
+    const record: CryptoDepositAddress = {
+      ...payload,
+      updatedAt: nowIso,
+    };
+    const exists = platform.cryptoAddresses.some((c) => c.id === payload.id);
+    onChangePlatform((prev) => ({
+      ...prev,
+      cryptoAddresses: exists
+        ? prev.cryptoAddresses.map((c) => (c.id === payload.id ? record : c))
+        : [record, ...prev.cryptoAddresses],
+    }));
+    onLogAdminAction?.(exists ? 'UPDATE_CRYPTO_ADDRESS' : 'ADD_CRYPTO_ADDRESS', null, {
+      ticker: payload.ticker,
+      network: payload.network,
+      active: payload.active,
+    });
+    onToast(
+      exists
+        ? `Updated ${payload.name} (${payload.ticker}) deposit wallet.`
+        : `Added ${payload.name} (${payload.ticker}) deposit wallet.`
+    );
+  };
+
+  const handleToggleCryptoAddress = (id: string) => {
+    const target = platform.cryptoAddresses.find((c) => c.id === id);
+    if (!target) return;
+    const nextActive = !target.active;
+    onChangePlatform((prev) => ({
+      ...prev,
+      cryptoAddresses: prev.cryptoAddresses.map((c) =>
+        c.id === id ? { ...c, active: nextActive, updatedAt: new Date().toISOString() } : c
+      ),
+    }));
+    onLogAdminAction?.('TOGGLE_CRYPTO_ADDRESS', null, {
+      ticker: target.ticker,
+      network: target.network,
+      active: nextActive,
+    });
+    onToast(
+      `${target.name} (${target.ticker}) deposit wallet is now ${nextActive ? 'active' : 'hidden'}.`
+    );
+  };
+
+  const handleDeleteCryptoAddress = (id: string) => {
+    const target = platform.cryptoAddresses.find((c) => c.id === id);
+    onChangePlatform((prev) => ({
+      ...prev,
+      cryptoAddresses: prev.cryptoAddresses.filter((c) => c.id !== id),
+    }));
+    onLogAdminAction?.('DELETE_CRYPTO_ADDRESS', null, {
+      ticker: target?.ticker ?? id,
+      network: target?.network ?? '',
+    });
+    onToast('Removed crypto deposit wallet address.');
   };
 
   const impersonateMember = (memberId: string) => {
@@ -555,18 +635,24 @@ export function AdminPanel({
   const adminActions: AdminActions = {
     onOpenBalanceModal: openBalanceModal,
     onAddAccount: (memberId, payload) => {
-      const accNum = `1000${randomDigits(6)}`;
+      const prefixMap: Record<BankAccount['type'], string> = {
+        Savings: '40',
+        Checking: '41',
+        Business: '42',
+        Investment: '43',
+      };
+      const accNum = generateUniqueAccountNumber(prefixMap[payload.type] || '40');
       const todayIso = new Date().toISOString().slice(0, 10);
       const now = formatNow();
       const newAcc: BankAccount = {
-        id: `acc-${Date.now()}`,
+        id: `acc-${Date.now()}-${randomDigits(3)}`,
         name: payload.name,
         type: payload.type,
         accountNumber: accNum,
         maskedNumber: `**** ${accNum.slice(-4)}`,
-        routingNumber: '251480576',
-        iban: `US89 VALT 2514 8057 60${accNum.slice(-6)}`,
-        swift: 'VALTUS33',
+        routingNumber: VALTIER_ROUTING_NUMBER,
+        iban: formatIbanFromAccount(accNum),
+        swift: VALTIER_SWIFT,
         balance: payload.balance,
         status: 'Active',
         openedAt: todayIso,
@@ -587,24 +673,40 @@ export function AdminPanel({
       }));
       onToast(`Opened new ${payload.name} account (${newAcc.maskedNumber}).`);
     },
-    onToggleAccountFreeze: (memberId, accountId) => {
+    onToggleAccountFreeze: (memberId, accountId, reason) => {
       const now = formatNow();
+      const trimmedReason = reason.trim();
+      const targetMember = members.find((m) => m.id === memberId);
+      const targetAcc = targetMember?.accounts.find((a) => a.id === accountId);
+      const nextStatus: BankAccount['status'] =
+        targetAcc?.status === 'Active' ? 'Frozen' : 'Active';
+
       updateMember(memberId, (m) => {
         const target = m.accounts.find((a) => a.id === accountId);
         if (!target) return m;
-        const nextStatus: BankAccount['status'] =
+        const statusNext: BankAccount['status'] =
           target.status === 'Active' ? 'Frozen' : 'Active';
         return {
           ...m,
           accounts: m.accounts.map((a) =>
-            a.id === accountId ? { ...a, status: nextStatus } : a
+            a.id === accountId
+              ? {
+                  ...a,
+                  status: statusNext,
+                  freezeReason:
+                    statusNext === 'Frozen' ? trimmedReason || undefined : undefined,
+                }
+              : a
           ),
           notifications: [
             {
               id: `n-frz-${Date.now()}`,
               title:
-                nextStatus === 'Frozen' ? 'Account Frozen' : 'Account Unfrozen',
-              message: `Your ${target.name} account (${target.maskedNumber}) status is now ${nextStatus}.`,
+                statusNext === 'Frozen' ? 'Account Frozen' : 'Account Reactivated',
+              message:
+                statusNext === 'Frozen'
+                  ? `Your ${target.name} account (${target.maskedNumber}) has been frozen.${trimmedReason ? ` Reason: ${trimmedReason}` : ''}`
+                  : `Your ${target.name} account (${target.maskedNumber}) is now active.${trimmedReason ? ` Reason: ${trimmedReason}` : ''}`,
               date: now.locale,
               read: false,
             },
@@ -612,7 +714,20 @@ export function AdminPanel({
           ],
         };
       });
-      onToast('Updated account freeze status.');
+      onLogAdminAction?.(
+        nextStatus === 'Frozen' ? 'FREEZE_ACCOUNT' : 'FREE_ACCOUNT',
+        memberId,
+        {
+          account: targetAcc?.name ?? accountId,
+          status: nextStatus,
+          ...(trimmedReason ? { reason: trimmedReason } : {}),
+        }
+      );
+      onToast(
+        nextStatus === 'Frozen'
+          ? 'Account frozen with reason recorded.'
+          : 'Account freed / reactivated with reason recorded.'
+      );
     },
     onSetPrimaryAccount: (memberId, accountId) => {
       updateMember(memberId, (m) => ({ ...m, primaryAccountId: accountId }));
@@ -632,8 +747,9 @@ export function AdminPanel({
       });
       onToast('Account removed.');
     },
-    onUpdateTransactionStatus: (memberId, txId, nextStatus) => {
+    onUpdateTransactionStatus: (memberId, txId, nextStatus, declineReason) => {
       const now = formatNow();
+      const trimmedReason = declineReason?.trim() || '';
       updateMember(memberId, (m) => {
         const tx = m.transactions.find((t) => t.id === txId);
         if (!tx || tx.status === nextStatus) return m;
@@ -651,18 +767,37 @@ export function AdminPanel({
             ? { ...a, balance: Math.max(0, a.balance + balanceDelta) }
             : a
         );
+        const updatedAcc = nextAccounts.find((a) => a.id === tx.accountId);
+        const nextCards = updatedAcc
+          ? m.cards.map((c) =>
+              c.accountId === updatedAcc.id
+                ? { ...c, balance: updatedAcc.balance }
+                : c
+            )
+          : m.cards;
 
         return {
           ...m,
           accounts: nextAccounts,
+          cards: nextCards,
           transactions: m.transactions.map((t) =>
-            t.id === txId ? { ...t, status: nextStatus } : t
+            t.id === txId
+              ? {
+                  ...t,
+                  status: nextStatus,
+                  declineReason:
+                    nextStatus === 'declined' ? trimmedReason || undefined : undefined,
+                }
+              : t
           ),
           notifications: [
             {
               id: `n-tx-${Date.now()}`,
               title: `Transaction ${nextStatus === 'approved' ? 'Approved' : 'Declined'}`,
-              message: `${tx.description} (${formatCurrency(Math.abs(tx.amount))}) has been marked ${nextStatus}.`,
+              message:
+                nextStatus === 'declined'
+                  ? `${tx.description} (${formatCurrency(Math.abs(tx.amount))}) was declined.${trimmedReason ? ` Reason: ${trimmedReason}` : ''}`
+                  : `${tx.description} (${formatCurrency(Math.abs(tx.amount))}) has been approved.`,
               date: now.locale,
               read: false,
             },
@@ -673,11 +808,12 @@ export function AdminPanel({
       onLogAdminAction?.('SET_TRANSACTION_STATUS', memberId, {
         txId,
         status: nextStatus,
+        ...(nextStatus === 'declined' && trimmedReason ? { reason: trimmedReason } : {}),
       });
       onToast(`Transaction marked ${nextStatus}.`);
     },
     onCreateTransaction: (memberId, payload) => {
-      const now = formatNow();
+      const txTime = formatDateLabel(payload.dateInput || undefined);
       const signedAmount =
         payload.direction === 'credit'
           ? Math.abs(payload.amount)
@@ -693,15 +829,23 @@ export function AdminPanel({
                   : a
               )
             : m.accounts;
+        const updatedAcc = nextAccounts.find((a) => a.id === payload.accountId);
+        const nextCards = updatedAcc
+          ? m.cards.map((c) =>
+              c.accountId === updatedAcc.id
+                ? { ...c, balance: updatedAcc.balance }
+                : c
+            )
+          : m.cards;
 
         const newTx: BankTransaction = {
-          id: `#x${randomDigits(4)}`,
+          id: `#tx-${Date.now().toString(36).toUpperCase()}-${randomDigits(3)}`,
           type: payload.type,
           amount: signedAmount,
           status: payload.status,
           category: payload.category,
-          date: now.full,
-          dateShort: now.short,
+          date: txTime.full,
+          dateShort: txTime.short,
           description: payload.description,
           accountId: payload.accountId,
           fromAccount:
@@ -719,18 +863,25 @@ export function AdminPanel({
         return {
           ...m,
           accounts: nextAccounts,
+          cards: nextCards,
           transactions: [newTx, ...m.transactions],
           notifications: [
             {
               id: `n-newtx-${Date.now()}`,
               title: 'New Account Activity',
               message: `${payload.description} (${signedAmount >= 0 ? '+' : '-'}${formatCurrency(Math.abs(signedAmount))}) — ${payload.status}.`,
-              date: now.locale,
+              date: txTime.locale,
               read: false,
             },
             ...m.notifications,
           ],
         };
+      });
+      onLogAdminAction?.('CREATE_TRANSACTION', memberId, {
+        type: payload.type,
+        amount: signedAmount,
+        status: payload.status,
+        date: txTime.full,
       });
       onToast('Transaction created and synced with member dashboard.');
     },
@@ -740,6 +891,44 @@ export function AdminPanel({
         transactions: m.transactions.filter((t) => t.id !== txId),
       }));
       onToast('Transaction deleted.');
+    },
+    onClearMemberHistory: (memberId, includeNotifications) => {
+      const target = members.find((m) => m.id === memberId);
+      const txCount = target?.transactions.length ?? 0;
+      updateMember(memberId, (m) => ({
+        ...m,
+        transactions: [],
+        notifications: includeNotifications ? [] : m.notifications,
+      }));
+      onLogAdminAction?.('CLEAR_MEMBER_HISTORY', memberId, {
+        clearedTransactions: txCount,
+        clearedNotifications: includeNotifications,
+      });
+      onToast(
+        `Cleared entire history (${txCount} transactions) for ${target?.profile.fullName ?? 'member'}.`
+      );
+    },
+    onResetMemberAccount: (memberId) => {
+      const target = members.find((m) => m.id === memberId);
+      updateMember(memberId, (m) => ({
+        ...m,
+        accounts: m.accounts.map((a) => ({
+          ...a,
+          balance: 0,
+          status: 'Active',
+          freezeReason: undefined,
+        })),
+        transactions: [],
+        cards: [],
+        notifications: [],
+        tickets: [],
+      }));
+      onLogAdminAction?.('RESET_MEMBER_ACCOUNT', memberId, {
+        fullName: target?.profile.fullName ?? memberId,
+      });
+      onToast(
+        `Completely reset ${target?.profile.fullName ?? 'member'}'s accounts, balances, cards, and history.`
+      );
     },
     onIssueCard: (memberId, payload) => {
       const now = formatNow();
@@ -781,6 +970,7 @@ export function AdminPanel({
     },
     onUpdateCard: (memberId, cardId, updates) => {
       const now = formatNow();
+      const reasonText = updates.declineReason?.trim() || '';
       updateMember(memberId, (m) => ({
         ...m,
         cards: m.cards.map((c) => (c.id === cardId ? { ...c, ...updates } : c)),
@@ -788,8 +978,16 @@ export function AdminPanel({
           ? [
               {
                 id: `n-cardupd-${Date.now()}`,
-                title: 'Virtual Card Updated',
-                message: `Your virtual card status is now ${updates.status}.`,
+                title:
+                  updates.status === 'approved'
+                    ? 'Virtual Card Approved'
+                    : updates.status === 'declined'
+                      ? 'Virtual Card Declined'
+                      : 'Virtual Card Updated',
+                message:
+                  updates.status === 'declined'
+                    ? `Your virtual card application was declined.${reasonText ? ` Reason: ${reasonText}` : ''}`
+                    : `Your virtual card status is now ${updates.status}.`,
                 date: now.locale,
                 read: false,
               },
@@ -797,6 +995,11 @@ export function AdminPanel({
             ]
           : m.notifications,
       }));
+      onLogAdminAction?.('UPDATE_CARD', memberId, {
+        cardId,
+        status: updates.status ?? 'updated',
+        ...(reasonText ? { reason: reasonText } : {}),
+      });
       onToast('Virtual card updated.');
     },
     onDeleteCard: (memberId, cardId) => {
@@ -940,12 +1143,20 @@ export function AdminPanel({
     },
   ];
 
+  const activeCryptoCount = platform.cryptoAddresses.filter((c) => c.active).length;
+
   const OPERATIONS_NAV: {
     id: AdminTabId;
     label: string;
     icon: typeof CreditCard;
     badge?: number;
   }[] = [
+    {
+      id: 'crypto',
+      label: 'Deposit Wallets',
+      icon: Wallet,
+      badge: activeCryptoCount > 0 ? activeCryptoCount : undefined,
+    },
     {
       id: 'cards',
       label: 'Virtual Cards',
@@ -977,7 +1188,7 @@ export function AdminPanel({
       <div className="flex-1 overflow-y-auto p-6">
         <div className="mb-6">
           <a
-            href="#/"
+            href="/"
             onClick={(e) => {
               e.preventDefault();
               onNavigate('home');
@@ -1460,7 +1671,13 @@ export function AdminPanel({
                                 {member.profile.fullName} · {tx.dateShort}
                               </p>
                             </div>
-                            <span className="text-sm font-bold text-red-600 dark:text-red-400">
+                            <span
+                              className={`text-sm font-bold ${
+                                tx.amount >= 0
+                                  ? 'text-green-600 dark:text-green-400'
+                                  : 'text-red-600 dark:text-red-400'
+                              }`}
+                            >
                               {tx.amount >= 0 ? '+' : '-'}
                               {formatCurrency(Math.abs(tx.amount))}
                             </span>
@@ -1482,13 +1699,10 @@ export function AdminPanel({
                             </button>
                             <button
                               type="button"
-                              onClick={() =>
-                                adminActions.onUpdateTransactionStatus(
-                                  member.id,
-                                  tx.id,
-                                  'declined'
-                                )
-                              }
+                              onClick={() => {
+                                setOverviewDeclineTx({ member, tx });
+                                setOverviewDeclineReason(tx.declineReason || '');
+                              }}
                               className="flex-1 inline-flex items-center justify-center gap-1 rounded-md border border-red-200 dark:border-red-800 text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 text-xs font-medium h-8 px-2"
                             >
                               <XCircle className="h-3.5 w-3.5" />
@@ -1670,6 +1884,26 @@ export function AdminPanel({
                                 </button>
                                 <button
                                   type="button"
+                                  onClick={() => {
+                                    setClearingMember(m);
+                                    setClearIncludeNotifs(false);
+                                  }}
+                                  className="inline-flex items-center gap-1 rounded-md border border-input bg-background hover:bg-accent text-xs font-medium h-8 px-2.5"
+                                  title="Clear entire transaction history"
+                                >
+                                  Clear History
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setResettingMember(m)}
+                                  className="inline-flex items-center gap-1 rounded-md border border-red-200 dark:border-red-800 text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 text-xs font-medium h-8 px-2.5"
+                                  title="Reset account completely"
+                                >
+                                  <RotateCcw className="h-3.5 w-3.5" />
+                                  Reset
+                                </button>
+                                <button
+                                  type="button"
                                   disabled={members.length <= 1}
                                   onClick={() => setDeletingMember(m)}
                                   className="inline-flex items-center justify-center rounded-md border border-red-200 dark:border-red-800 text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 h-8 w-8 disabled:opacity-50"
@@ -1695,6 +1929,14 @@ export function AdminPanel({
           )}
           {activeTab === 'transactions' && (
             <AdminTransactionsTab members={members} actions={adminActions} />
+          )}
+          {activeTab === 'crypto' && (
+            <AdminCryptoDepositsTab
+              addresses={platform.cryptoAddresses}
+              onSaveAddress={handleSaveCryptoAddress}
+              onToggleActive={handleToggleCryptoAddress}
+              onDeleteAddress={handleDeleteCryptoAddress}
+            />
           )}
           {activeTab === 'cards' && (
             <AdminCardsTab members={members} actions={adminActions} />
@@ -2321,6 +2563,18 @@ export function AdminPanel({
 
               <div>
                 <label className="text-sm font-medium block mb-1">
+                  Deposit / Transaction Date &amp; Time
+                </label>
+                <input
+                  type="datetime-local"
+                  value={balDate}
+                  onChange={(e) => setBalDate(e.target.value)}
+                  className={INPUT_CLS}
+                />
+              </div>
+
+              <div>
+                <label className="text-sm font-medium block mb-1">
                   Ledger Note / Description
                 </label>
                 <input
@@ -2417,6 +2671,199 @@ export function AdminPanel({
               >
                 <Trash2 className="h-4 w-4" />
                 Confirm Delete
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* OVERVIEW DECLINE TRANSACTION MODAL */}
+      {overviewDeclineTx && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
+          onClick={() => setOverviewDeclineTx(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-lg border bg-card text-card-foreground p-6 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-lg font-semibold text-red-600">Decline Transaction</h3>
+              <button
+                type="button"
+                onClick={() => setOverviewDeclineTx(null)}
+                className="p-2 rounded-md hover:bg-muted"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <p className="text-sm text-muted-foreground mb-4">
+              {overviewDeclineTx.member.profile.fullName} —{' '}
+              <strong className="text-foreground">{overviewDeclineTx.tx.description}</strong> (
+              {formatCurrency(Math.abs(overviewDeclineTx.tx.amount))})
+            </p>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                adminActions.onUpdateTransactionStatus(
+                  overviewDeclineTx.member.id,
+                  overviewDeclineTx.tx.id,
+                  'declined',
+                  overviewDeclineReason.trim()
+                );
+                setOverviewDeclineTx(null);
+                setOverviewDeclineReason('');
+              }}
+              className="space-y-4"
+            >
+              <div>
+                <label className="text-sm font-medium block mb-1">
+                  Reason for Decline (shown to member)
+                </label>
+                <textarea
+                  rows={3}
+                  required
+                  value={overviewDeclineReason}
+                  onChange={(e) => setOverviewDeclineReason(e.target.value)}
+                  placeholder="Enter reason for declining this transaction..."
+                  className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setOverviewDeclineTx(null)}
+                  className="inline-flex items-center justify-center rounded-md border border-input bg-background hover:bg-accent h-10 px-4 text-sm font-medium"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="inline-flex items-center justify-center rounded-md bg-destructive hover:bg-destructive/90 text-destructive-foreground h-10 px-4 text-sm font-medium"
+                >
+                  Confirm Decline
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* CLEAR ENTIRE HISTORY MODAL */}
+      {clearingMember && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
+          onClick={() => setClearingMember(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-lg border bg-card text-card-foreground p-6 shadow-xl space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-bold text-red-600">Clear Entire History</h3>
+              <button
+                type="button"
+                onClick={() => setClearingMember(null)}
+                className="p-2 rounded-md hover:bg-muted"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <p className="text-sm text-muted-foreground">
+              Permanently remove all{' '}
+              <strong className="text-foreground">
+                {clearingMember.transactions.length} transactions
+              </strong>{' '}
+              for{' '}
+              <strong className="text-foreground">
+                {clearingMember.profile.fullName}
+              </strong>
+              ? Their current account balances will remain unchanged.
+            </p>
+            <label className="flex items-center gap-2 text-xs cursor-pointer">
+              <input
+                type="checkbox"
+                checked={clearIncludeNotifs}
+                onChange={(e) => setClearIncludeNotifs(e.target.checked)}
+                className="h-4 w-4 rounded border-input"
+              />
+              Also clear all member notifications ({clearingMember.notifications.length})
+            </label>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setClearingMember(null)}
+                className="inline-flex items-center justify-center rounded-md border border-input bg-background hover:bg-accent h-10 px-4 text-sm font-medium"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  adminActions.onClearMemberHistory(clearingMember.id, clearIncludeNotifs);
+                  setClearingMember(null);
+                }}
+                className="inline-flex items-center justify-center gap-1.5 rounded-md bg-destructive hover:bg-destructive/90 text-destructive-foreground h-10 px-4 text-sm font-medium"
+              >
+                <Trash2 className="h-4 w-4" />
+                Clear History
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* RESET ACCOUNT COMPLETELY MODAL */}
+      {resettingMember && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
+          onClick={() => setResettingMember(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-lg border bg-card text-card-foreground p-6 shadow-xl space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-bold text-red-600">Reset Account Completely</h3>
+              <button
+                type="button"
+                onClick={() => setResettingMember(null)}
+                className="p-2 rounded-md hover:bg-muted"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <p className="text-sm text-muted-foreground">
+              This will completely reset{' '}
+              <strong className="text-foreground">
+                {resettingMember.profile.fullName}
+              </strong>{' '}
+              ({resettingMember.profile.email}):
+            </p>
+            <ul className="text-xs text-muted-foreground space-y-1.5 pl-4">
+              <li>• Set all {resettingMember.accounts.length} account balances to $0.00 and status to Active</li>
+              <li>• Delete all {resettingMember.transactions.length} transactions</li>
+              <li>• Remove all {resettingMember.cards.length} virtual cards</li>
+              <li>• Clear all {resettingMember.notifications.length} notifications &amp; {resettingMember.tickets.length} support tickets</li>
+            </ul>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setResettingMember(null)}
+                className="inline-flex items-center justify-center rounded-md border border-input bg-background hover:bg-accent h-10 px-4 text-sm font-medium"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  adminActions.onResetMemberAccount(resettingMember.id);
+                  setResettingMember(null);
+                }}
+                className="inline-flex items-center justify-center gap-1.5 rounded-md bg-destructive hover:bg-destructive/90 text-destructive-foreground h-10 px-4 text-sm font-medium"
+              >
+                <RotateCcw className="h-4 w-4" />
+                Confirm Full Reset
               </button>
             </div>
           </div>

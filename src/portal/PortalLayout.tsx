@@ -9,13 +9,16 @@ import {
   Lock,
   LogOut,
   Menu,
+  Moon,
   Send,
+  Shield,
+  Sun,
   TrendingUp,
   User,
   Wallet,
 } from 'lucide-react';
 import { LANGUAGES } from '../components/AuthHeader';
-import { PageId, PortalPageId } from '../types/routes';
+import { PAGE_PATH, PageId, PortalPageId } from '../types/routes';
 
 export const DEFAULT_AVATAR_SRC =
   "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'><rect width='40' height='40' fill='%23e5e7eb'/><circle cx='20' cy='15' r='7' fill='%239ca3af'/><path d='M6 38c2-9 9-12 14-12s12 3 14 12z' fill='%239ca3af'/></svg>";
@@ -26,6 +29,7 @@ interface PortalLayoutProps {
   userEmail: string;
   unreadNotifications: number;
   pendingCount: number;
+  isAdmin?: boolean;
   isDark: boolean;
   language: string;
   onToggleTheme: () => void;
@@ -58,7 +62,11 @@ export function PortalLayout({
   userName,
   userEmail,
   unreadNotifications,
+  pendingCount,
+  isAdmin = false,
+  isDark,
   language,
+  onToggleTheme,
   onLanguageChange,
   onNavigate,
   onLogout,
@@ -78,13 +86,13 @@ export function PortalLayout({
       <div className="flex-1 overflow-y-auto p-6">
         <div className="mb-8">
           <a
-            href="#/"
+            href="/"
             onClick={(e) => {
               e.preventDefault();
               handleNav('home');
             }}
             className="flex items-center"
-            title="Valtier Financial Group"
+            title="Valtier Financial Group — Website Home (session stays active)"
           >
             <div className="relative flex shrink-0 items-center h-10">
               <img
@@ -111,7 +119,7 @@ export function PortalLayout({
                 return (
                   <a
                     key={item.id}
-                    href={`#/${item.id}`}
+                    href={PAGE_PATH[item.id]}
                     onClick={(e) => {
                       e.preventDefault();
                       handleNav(item.id);
@@ -141,7 +149,7 @@ export function PortalLayout({
                 return (
                   <a
                     key={item.id}
-                    href={`#/${item.id}`}
+                    href={PAGE_PATH[item.id]}
                     onClick={(e) => {
                       e.preventDefault();
                       handleNav(item.id);
@@ -159,6 +167,11 @@ export function PortalLayout({
                         {unreadNotifications}
                       </div>
                     )}
+                    {item.id === 'pending-transactions' && pendingCount > 0 && (
+                      <div className="inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold border-amber-200 dark:border-amber-900/50 bg-amber-500/10 text-amber-600 dark:text-amber-400 ml-auto">
+                        {pendingCount}
+                      </div>
+                    )}
                   </a>
                 );
               })}
@@ -169,21 +182,34 @@ export function PortalLayout({
 
       <div className="mt-auto p-4 border-t border-gray-200 dark:border-gray-700">
         <div className="flex items-center justify-between mb-4">
-          <div className="flex items-center">
+          <button
+            type="button"
+            onClick={() => handleNav('profile')}
+            className="flex items-center text-left min-w-0"
+          >
             <img
               alt="Profile Picture"
               loading="lazy"
               width={32}
               height={32}
               decoding="async"
-              className="h-8 w-8 rounded-full mr-3 object-cover border border-gray-200 dark:border-gray-700"
+              className="h-8 w-8 rounded-full mr-3 object-cover border border-gray-200 dark:border-gray-700 shrink-0"
               src={DEFAULT_AVATAR_SRC}
             />
-            <div>
-              <p className="text-sm font-medium">{userName}</p>
-              <p className="text-xs text-gray-500 dark:text-gray-400">{userEmail}</p>
+            <div className="min-w-0">
+              <p className="text-sm font-medium truncate">{userName}</p>
+              <p className="text-xs text-gray-500 dark:text-gray-400 truncate">{userEmail}</p>
             </div>
-          </div>
+          </button>
+          <button
+            type="button"
+            onClick={onToggleTheme}
+            aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+            title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+            className="inline-flex items-center justify-center rounded-md border border-input bg-background hover:bg-accent h-8 w-8 shrink-0 ml-2"
+          >
+            {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+          </button>
         </div>
 
         <label
@@ -220,6 +246,17 @@ export function PortalLayout({
             </select>
           </div>
         </label>
+
+        {isAdmin && (
+          <button
+            type="button"
+            onClick={() => handleNav('admin')}
+            className="mb-2 inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium bg-blue-600 hover:bg-blue-700 text-white h-9 px-4 w-full"
+          >
+            <Shield className="h-4 w-4" />
+            Admin Control Center
+          </button>
+        )}
 
         <button
           type="button"

@@ -3,8 +3,10 @@ import {
   ArrowDownLeft,
   ArrowUpRight,
   Bell,
+  Check,
   CheckCircle,
   Clock,
+  Copy,
   DollarSign,
   Edit,
   Eye,
@@ -15,11 +17,14 @@ import {
   ShieldCheck,
   Trash2,
   Unlock,
+  Wallet,
   X,
   XCircle,
 } from 'lucide-react';
 import {
   BankAccount,
+  BankTransaction,
+  CryptoDepositAddress,
   KycInfo,
   MemberRecord,
   SupportTicket,
@@ -27,6 +32,7 @@ import {
   TransactionType,
   VirtualCard,
   formatCurrency,
+  toDateTimeLocalValue,
 } from '../types/banking';
 
 export interface BalanceAdjustRequest {
@@ -49,13 +55,14 @@ export interface AdminActions {
       balance: number;
     }
   ) => void;
-  onToggleAccountFreeze: (memberId: string, accountId: string) => void;
+  onToggleAccountFreeze: (memberId: string, accountId: string, reason: string) => void;
   onSetPrimaryAccount: (memberId: string, accountId: string) => void;
   onDeleteAccount: (memberId: string, accountId: string) => void;
   onUpdateTransactionStatus: (
     memberId: string,
     txId: string,
-    status: TransactionStatus
+    status: TransactionStatus,
+    declineReason?: string
   ) => void;
   onCreateTransaction: (
     memberId: string,
@@ -69,9 +76,12 @@ export interface AdminActions {
       description: string;
       bankName?: string;
       counterparty?: string;
+      dateInput?: string;
     }
   ) => void;
   onDeleteTransaction: (memberId: string, txId: string) => void;
+  onClearMemberHistory: (memberId: string, includeNotifications: boolean) => void;
+  onResetMemberAccount: (memberId: string) => void;
   onIssueCard: (
     memberId: string,
     payload: {
@@ -124,6 +134,11 @@ export function AdminAccountsTab({
   const [memberFilter, setMemberFilter] = useState<string>('ALL');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [showAddModal, setShowAddModal] = useState(false);
+  const [freezeModal, setFreezeModal] = useState<{
+    member: MemberRecord;
+    account: BankAccount;
+  } | null>(null);
+  const [freezeReasonInput, setFreezeReasonInput] = useState('');
 
   const [newMemberId, setNewMemberId] = useState(members[0]?.id ?? '');
   const [newType, setNewType] = useState<BankAccount['type']>('Savings');
@@ -277,6 +292,11 @@ export function AdminAccountsTab({
                     >
                       {account.status}
                     </span>
+                    {account.status === 'Frozen' && account.freezeReason && (
+                      <p className="text-xs text-red-600 dark:text-red-400 mt-1 max-w-xs">
+                        Reason: {account.freezeReason}
+                      </p>
+                    )}
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex items-center justify-end gap-1.5 flex-wrap">
@@ -300,9 +320,16 @@ export function AdminAccountsTab({
                       )}
                       <button
                         type="button"
-                        onClick={() => actions.onToggleAccountFreeze(member.id, account.id)}
+                        onClick={() => {
+                          setFreezeModal({ member, account });
+                          setFreezeReasonInput('');
+                        }}
                         className="inline-flex items-center gap-1 rounded-md border border-input bg-background hover:bg-accent text-xs font-medium h-8 px-2.5"
-                        title={account.status === 'Active' ? 'Freeze account' : 'Unfreeze account'}
+                        title={
+                          account.status === 'Active'
+                            ? 'Freeze account with reason'
+                            : 'Free / unfreeze account with reason'
+                        }
                       >
                         {account.status === 'Active' ? (
                           <>
@@ -312,7 +339,7 @@ export function AdminAccountsTab({
                         ) : (
                           <>
                             <Unlock className="h-3.5 w-3.5" />
-                            Unfreeze
+                            Free Account
                           </>
                         )}
                       </button>
@@ -426,6 +453,94 @@ export function AdminAccountsTab({
           </div>
         </div>
       )}
+
+      {freezeModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
+          onClick={() => setFreezeModal(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-lg border bg-card text-card-foreground p-6 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-lg font-semibold">
+                {freezeModal.account.status === 'Active'
+                  ? 'Freeze Bank Account'
+                  : 'Free / Unfreeze Bank Account'}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setFreezeModal(null)}
+                className="p-2 rounded-md hover:bg-muted"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <p className="text-sm text-muted-foreground mb-4">
+              {freezeModal.member.profile.fullName} —{' '}
+              <strong className="text-foreground">
+                {freezeModal.account.name} ({freezeModal.account.maskedNumber})
+              </strong>
+            </p>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                actions.onToggleAccountFreeze(
+                  freezeModal.member.id,
+                  freezeModal.account.id,
+                  freezeReasonInput.trim()
+                );
+                setFreezeModal(null);
+                setFreezeReasonInput('');
+              }}
+              className="space-y-4"
+            >
+              <div>
+                <label className="text-sm font-medium block mb-1">
+                  Reason{' '}
+                  {freezeModal.account.status === 'Active'
+                    ? '(shown to member)'
+                    : '(logged & sent to member)'}
+                </label>
+                <textarea
+                  rows={3}
+                  required
+                  value={freezeReasonInput}
+                  onChange={(e) => setFreezeReasonInput(e.target.value)}
+                  placeholder={
+                    freezeModal.account.status === 'Active'
+                      ? 'Enter reason for freezing this account...'
+                      : 'Enter reason for freeing / reactivating this account...'
+                  }
+                  className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setFreezeModal(null)}
+                  className="inline-flex items-center justify-center rounded-md border border-input bg-background hover:bg-accent h-10 px-4 text-sm font-medium"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className={`inline-flex items-center justify-center rounded-md text-white h-10 px-4 text-sm font-medium ${
+                    freezeModal.account.status === 'Active'
+                      ? 'bg-destructive hover:bg-destructive/90'
+                      : 'bg-emerald-600 hover:bg-emerald-700'
+                  }`}
+                >
+                  {freezeModal.account.status === 'Active'
+                    ? 'Confirm Freeze'
+                    : 'Confirm Free Account'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -444,6 +559,14 @@ export function AdminTransactionsTab({
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [typeFilter, setTypeFilter] = useState<string>('ALL');
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [showClearModal, setShowClearModal] = useState(false);
+  const [clearMemberId, setClearMemberId] = useState(members[0]?.id ?? '');
+  const [clearIncludeNotifs, setClearIncludeNotifs] = useState(false);
+  const [declineTxModal, setDeclineTxModal] = useState<{
+    member: MemberRecord;
+    tx: BankTransaction;
+  } | null>(null);
+  const [declineReasonInput, setDeclineReasonInput] = useState('');
 
   const [txMemberId, setTxMemberId] = useState(members[0]?.id ?? '');
   const selectedMember = members.find((m) => m.id === txMemberId) ?? members[0];
@@ -456,6 +579,7 @@ export function AdminTransactionsTab({
   const [txDescription, setTxDescription] = useState('Admin Credit Adjustment');
   const [txBankName, setTxBankName] = useState('');
   const [txCounterparty, setTxCounterparty] = useState('');
+  const [txDate, setTxDate] = useState(() => toDateTimeLocalValue());
 
   const allTx = members.flatMap((m) =>
     m.transactions.map((tx) => ({
@@ -502,6 +626,7 @@ export function AdminTransactionsTab({
       description: txDescription.trim() || 'Admin Transaction',
       bankName: txBankName.trim() || undefined,
       counterparty: txCounterparty.trim() || undefined,
+      dateInput: txDate || undefined,
     });
     setShowCreateModal(false);
   };
@@ -512,24 +637,41 @@ export function AdminTransactionsTab({
         <div>
           <h2 className="text-2xl font-bold">Transactions &amp; Approvals</h2>
           <p className="text-sm text-gray-600 dark:text-gray-400">
-            Approve or decline pending member wires and transfers, or inject custom ledger entries.
+            Approve or decline pending deposits, withdrawals, wires, and transfers, set custom deposit dates, or clear member history.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => {
-            const first = members[0];
-            if (first) {
-              setTxMemberId(first.id);
-              setTxAccountId(first.accounts[0]?.id ?? '');
-            }
-            setShowCreateModal(true);
-          }}
-          className="inline-flex items-center justify-center gap-2 rounded-md text-sm font-medium bg-blue-600 hover:bg-blue-700 text-white h-10 px-4 py-2"
-        >
-          <Plus className="h-4 w-4" />
-          Add Transaction
-        </button>
+        <div className="flex items-center gap-2 flex-wrap">
+          <button
+            type="button"
+            onClick={() => {
+              const target =
+                memberFilter !== 'ALL' ? memberFilter : members[0]?.id ?? '';
+              setClearMemberId(target);
+              setClearIncludeNotifs(false);
+              setShowClearModal(true);
+            }}
+            className="inline-flex items-center justify-center gap-2 rounded-md text-sm font-medium border border-red-200 dark:border-red-800 text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 h-10 px-4 py-2"
+          >
+            <Trash2 className="h-4 w-4" />
+            Clear History
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              const first = members[0];
+              if (first) {
+                setTxMemberId(first.id);
+                setTxAccountId(first.accounts[0]?.id ?? '');
+              }
+              setTxDate(toDateTimeLocalValue());
+              setShowCreateModal(true);
+            }}
+            className="inline-flex items-center justify-center gap-2 rounded-md text-sm font-medium bg-blue-600 hover:bg-blue-700 text-white h-10 px-4 py-2"
+          >
+            <Plus className="h-4 w-4" />
+            Add Transaction
+          </button>
+        </div>
       </div>
 
       <div className="rounded-lg border bg-card text-card-foreground shadow-sm p-4">
@@ -675,6 +817,11 @@ export function AdminTransactionsTab({
                         >
                           {tx.status}
                         </span>
+                        {tx.status === 'declined' && tx.declineReason && (
+                          <p className="text-xs text-red-600 dark:text-red-400 mt-1 max-w-xs">
+                            Reason: {tx.declineReason}
+                          </p>
+                        )}
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex items-center justify-end gap-1.5">
@@ -693,9 +840,10 @@ export function AdminTransactionsTab({
                           {tx.status !== 'declined' && (
                             <button
                               type="button"
-                              onClick={() =>
-                                actions.onUpdateTransactionStatus(member.id, tx.id, 'declined')
-                              }
+                              onClick={() => {
+                                setDeclineTxModal({ member, tx });
+                                setDeclineReasonInput(tx.declineReason || '');
+                              }}
                               className="inline-flex items-center gap-1 rounded-md border border-red-200 dark:border-red-800 text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 text-xs font-medium h-8 px-2.5"
                             >
                               <XCircle className="h-3.5 w-3.5" />
@@ -842,6 +990,18 @@ export function AdminTransactionsTab({
               </div>
 
               <div>
+                <label className="text-sm font-medium block mb-1">
+                  Deposit / Transaction Date &amp; Time
+                </label>
+                <input
+                  type="datetime-local"
+                  value={txDate}
+                  onChange={(e) => setTxDate(e.target.value)}
+                  className={INPUT_CLS}
+                />
+              </div>
+
+              <div>
                 <label className="text-sm font-medium block mb-1">Description</label>
                 <input
                   type="text"
@@ -894,6 +1054,152 @@ export function AdminTransactionsTab({
           </div>
         </div>
       )}
+
+      {declineTxModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
+          onClick={() => setDeclineTxModal(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-lg border bg-card text-card-foreground p-6 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-lg font-semibold text-red-600">Decline Transaction</h3>
+              <button
+                type="button"
+                onClick={() => setDeclineTxModal(null)}
+                className="p-2 rounded-md hover:bg-muted"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <p className="text-sm text-muted-foreground mb-4">
+              {declineTxModal.member.profile.fullName} —{' '}
+              <strong className="text-foreground">{declineTxModal.tx.description}</strong> (
+              {formatCurrency(Math.abs(declineTxModal.tx.amount))})
+            </p>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                actions.onUpdateTransactionStatus(
+                  declineTxModal.member.id,
+                  declineTxModal.tx.id,
+                  'declined',
+                  declineReasonInput.trim()
+                );
+                setDeclineTxModal(null);
+                setDeclineReasonInput('');
+              }}
+              className="space-y-4"
+            >
+              <div>
+                <label className="text-sm font-medium block mb-1">
+                  Reason for Decline (shown to member)
+                </label>
+                <textarea
+                  rows={3}
+                  required
+                  value={declineReasonInput}
+                  onChange={(e) => setDeclineReasonInput(e.target.value)}
+                  placeholder="Enter reason for declining this transaction..."
+                  className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setDeclineTxModal(null)}
+                  className="inline-flex items-center justify-center rounded-md border border-input bg-background hover:bg-accent h-10 px-4 text-sm font-medium"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="inline-flex items-center justify-center rounded-md bg-destructive hover:bg-destructive/90 text-destructive-foreground h-10 px-4 text-sm font-medium"
+                >
+                  Confirm Decline
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {showClearModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
+          onClick={() => setShowClearModal(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-lg border bg-card text-card-foreground p-6 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-lg font-bold text-red-600">Clear Member History</h3>
+              <button
+                type="button"
+                onClick={() => setShowClearModal(false)}
+                className="p-2 rounded-md hover:bg-muted"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!clearMemberId) return;
+                actions.onClearMemberHistory(clearMemberId, clearIncludeNotifs);
+                setShowClearModal(false);
+              }}
+              className="space-y-4"
+            >
+              <div>
+                <label className="text-sm font-medium block mb-1">Select Member</label>
+                <select
+                  value={clearMemberId}
+                  onChange={(e) => setClearMemberId(e.target.value)}
+                  className={SELECT_CLS}
+                >
+                  {members.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.profile.fullName} ({m.transactions.length} transactions)
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                This permanently deletes the member&apos;s entire transaction history while keeping their current account balances intact.
+              </p>
+              <label className="flex items-center gap-2 text-xs cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={clearIncludeNotifs}
+                  onChange={(e) => setClearIncludeNotifs(e.target.checked)}
+                  className="h-4 w-4 rounded border-input"
+                />
+                Also clear member notifications
+              </label>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowClearModal(false)}
+                  className="inline-flex items-center justify-center rounded-md border border-input bg-background hover:bg-accent h-10 px-4 text-sm font-medium"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-md bg-destructive hover:bg-destructive/90 text-destructive-foreground h-10 px-4 text-sm font-medium"
+                >
+                  <Trash2 className="h-4 w-4" />
+                  Clear Entire History
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -925,6 +1231,11 @@ export function AdminCardsTab({
 
   const [editLimit, setEditLimit] = useState('');
   const [editLabel, setEditLabel] = useState('');
+  const [declineCardModal, setDeclineCardModal] = useState<{
+    member: MemberRecord;
+    card: VirtualCard;
+  } | null>(null);
+  const [cardDeclineReason, setCardDeclineReason] = useState('');
 
   const allCards = members.flatMap((m) => m.cards.map((card) => ({ member: m, card })));
   const filtered = allCards.filter(
@@ -1015,8 +1326,8 @@ export function AdminCardsTab({
           >
             <div
               className={`p-5 text-white ${
-                card.status === 'frozen'
-                  ? 'bg-gradient-to-br from-gray-600 to-gray-800'
+                card.status === 'frozen' || card.status === 'declined'
+                  ? 'bg-gradient-to-br from-slate-900 to-gray-900'
                   : card.network === 'MASTERCARD'
                     ? 'bg-gradient-to-br from-emerald-600 via-teal-600 to-cyan-700'
                     : 'bg-gradient-to-br from-blue-600 to-blue-700'
@@ -1042,25 +1353,35 @@ export function AdminCardsTab({
             </div>
 
             <div className="p-4 space-y-3 flex-1 flex flex-col justify-between">
-              <div className="grid grid-cols-2 gap-2 text-xs">
-                <div className="p-2.5 rounded-md bg-muted/50">
-                  <p className="text-muted-foreground">Daily Limit</p>
-                  <p className="font-bold text-sm">{formatCurrency(card.dailyLimit)}</p>
+              <div className="space-y-2">
+                <div className="grid grid-cols-2 gap-2 text-xs">
+                  <div className="p-2.5 rounded-md bg-muted/50">
+                    <p className="text-muted-foreground">Daily Limit</p>
+                    <p className="font-bold text-sm">{formatCurrency(card.dailyLimit)}</p>
+                  </div>
+                  <div className="p-2.5 rounded-md bg-muted/50">
+                    <p className="text-muted-foreground">Linked Account</p>
+                    <p className="font-mono font-semibold text-sm">
+                      **** {card.accountNumber.slice(-4)}
+                    </p>
+                  </div>
                 </div>
-                <div className="p-2.5 rounded-md bg-muted/50">
-                  <p className="text-muted-foreground">Linked Account</p>
-                  <p className="font-mono font-semibold text-sm">
-                    **** {card.accountNumber.slice(-4)}
-                  </p>
-                </div>
+                {card.status === 'declined' && card.declineReason && (
+                  <div className="rounded-md border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/20 px-3 py-2 text-xs text-red-700 dark:text-red-300">
+                    <strong>Decline Reason:</strong> {card.declineReason}
+                  </div>
+                )}
               </div>
 
               <div className="flex items-center gap-2 flex-wrap pt-2 border-t border-border">
-                {card.status === 'pending' && (
+                {(card.status === 'pending' || card.status === 'declined') && (
                   <button
                     type="button"
                     onClick={() =>
-                      actions.onUpdateCard(member.id, card.id, { status: 'approved' })
+                      actions.onUpdateCard(member.id, card.id, {
+                        status: 'approved',
+                        declineReason: undefined,
+                      })
                     }
                     className="inline-flex items-center gap-1 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium h-8 px-2.5"
                   >
@@ -1068,7 +1389,20 @@ export function AdminCardsTab({
                     Approve
                   </button>
                 )}
-                {card.status !== 'pending' && (
+                {card.status === 'pending' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDeclineCardModal({ member, card });
+                      setCardDeclineReason(card.declineReason || '');
+                    }}
+                    className="inline-flex items-center gap-1 rounded-md border border-red-200 dark:border-red-800 text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 text-xs font-medium h-8 px-2.5"
+                  >
+                    <XCircle className="h-3.5 w-3.5" />
+                    Decline
+                  </button>
+                )}
+                {card.status !== 'pending' && card.status !== 'declined' && (
                   <button
                     type="button"
                     onClick={() =>
@@ -1291,6 +1625,76 @@ export function AdminCardsTab({
                   className="inline-flex items-center justify-center rounded-md bg-blue-600 hover:bg-blue-700 text-white h-10 px-4 text-sm font-medium"
                 >
                   Save Changes
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {declineCardModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
+          onClick={() => setDeclineCardModal(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-lg border bg-card text-card-foreground p-6 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-lg font-semibold text-red-600">Decline Virtual Card</h3>
+              <button
+                type="button"
+                onClick={() => setDeclineCardModal(null)}
+                className="p-2 rounded-md hover:bg-muted"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <p className="text-sm text-muted-foreground mb-4">
+              {declineCardModal.member.profile.fullName} —{' '}
+              <strong className="text-foreground">
+                {declineCardModal.card.network} · {declineCardModal.card.label}
+              </strong>
+            </p>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                actions.onUpdateCard(declineCardModal.member.id, declineCardModal.card.id, {
+                  status: 'declined',
+                  declineReason: cardDeclineReason.trim(),
+                });
+                setDeclineCardModal(null);
+                setCardDeclineReason('');
+              }}
+              className="space-y-4"
+            >
+              <div>
+                <label className="text-sm font-medium block mb-1">
+                  Reason for Decline (shown to member)
+                </label>
+                <textarea
+                  rows={3}
+                  required
+                  value={cardDeclineReason}
+                  onChange={(e) => setCardDeclineReason(e.target.value)}
+                  placeholder="Enter reason for declining this card application..."
+                  className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setDeclineCardModal(null)}
+                  className="inline-flex items-center justify-center rounded-md border border-input bg-background hover:bg-accent h-10 px-4 text-sm font-medium"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="inline-flex items-center justify-center rounded-md bg-destructive hover:bg-destructive/90 text-destructive-foreground h-10 px-4 text-sm font-medium"
+                >
+                  Confirm Decline
                 </button>
               </div>
             </form>
@@ -1948,3 +2352,452 @@ export function AdminSupportTab({
     </div>
   );
 }
+
+/* -------------------------------------------------------------------------- */
+/* 7. CRYPTO DEPOSIT ADDRESSES TAB                                            */
+/* -------------------------------------------------------------------------- */
+const CRYPTO_PRESETS = [
+  { name: 'Bitcoin', ticker: 'BTC', network: 'Bitcoin (BTC)' },
+  { name: 'Tether', ticker: 'USDT', network: 'TRC-20 (Tron)' },
+  { name: 'Tether', ticker: 'USDT', network: 'ERC-20 (Ethereum)' },
+  { name: 'Ethereum', ticker: 'ETH', network: 'ERC-20 (Ethereum)' },
+  { name: 'USD Coin', ticker: 'USDC', network: 'ERC-20 (Ethereum)' },
+  { name: 'Solana', ticker: 'SOL', network: 'Solana (SOL)' },
+];
+
+export function AdminCryptoDepositsTab({
+  addresses,
+  onSaveAddress,
+  onToggleActive,
+  onDeleteAddress,
+}: {
+  addresses: CryptoDepositAddress[];
+  onSaveAddress: (payload: Omit<CryptoDepositAddress, 'updatedAt'>) => void;
+  onToggleActive: (id: string) => void;
+  onDeleteAddress: (id: string) => void;
+}) {
+  const [showModal, setShowModal] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  const [name, setName] = useState('Bitcoin');
+  const [ticker, setTicker] = useState('BTC');
+  const [network, setNetwork] = useState('Bitcoin (BTC)');
+  const [address, setAddress] = useState('');
+  const [memoTag, setMemoTag] = useState('');
+  const [minDeposit, setMinDeposit] = useState('50');
+  const [instructions, setInstructions] = useState('');
+  const [active, setActive] = useState(true);
+  const [formError, setFormError] = useState<string | null>(null);
+
+  const openAddModal = () => {
+    setEditingId(null);
+    setName('Bitcoin');
+    setTicker('BTC');
+    setNetwork('Bitcoin (BTC)');
+    setAddress('');
+    setMemoTag('');
+    setMinDeposit('50');
+    setInstructions('');
+    setActive(true);
+    setFormError(null);
+    setShowModal(true);
+  };
+
+  const openEditModal = (item: CryptoDepositAddress) => {
+    setEditingId(item.id);
+    setName(item.name);
+    setTicker(item.ticker);
+    setNetwork(item.network);
+    setAddress(item.address);
+    setMemoTag(item.memoTag ?? '');
+    setMinDeposit(String(item.minDeposit ?? 0));
+    setInstructions(item.instructions ?? '');
+    setActive(item.active);
+    setFormError(null);
+    setShowModal(true);
+  };
+
+  const handleCopy = (id: string, val: string) => {
+    navigator.clipboard?.writeText(val).catch(() => {});
+    setCopiedId(id);
+    setTimeout(() => setCopiedId(null), 1600);
+  };
+
+  const handleSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    setFormError(null);
+    const cleanName = name.trim();
+    const cleanTicker = ticker.trim().toUpperCase();
+    const cleanNetwork = network.trim();
+    const cleanAddress = address.trim();
+    if (!cleanName || !cleanTicker || !cleanNetwork || !cleanAddress) {
+      setFormError('Coin name, ticker, network, and wallet address are required.');
+      return;
+    }
+    const minVal = Math.max(0, Number(minDeposit) || 0);
+    onSaveAddress({
+      id: editingId ?? `crypto-${Date.now()}-${Math.floor(100 + Math.random() * 899)}`,
+      name: cleanName,
+      ticker: cleanTicker,
+      network: cleanNetwork,
+      address: cleanAddress,
+      memoTag: memoTag.trim() || undefined,
+      minDeposit: minVal,
+      instructions: instructions.trim() || undefined,
+      active,
+    });
+    setShowModal(false);
+  };
+
+  const activeCount = addresses.filter((a) => a.active).length;
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 className="text-2xl font-bold flex items-center gap-2">
+            <Wallet className="h-6 w-6 text-emerald-600" />
+            Crypto Deposit Wallets
+          </h2>
+          <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">
+            Configure the live cryptocurrency deposit addresses displayed to members on the Deposit page.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={openAddModal}
+          className="inline-flex items-center justify-center gap-2 rounded-md text-sm font-medium bg-emerald-600 hover:bg-emerald-700 text-white h-10 px-4"
+        >
+          <Plus className="h-4 w-4" />
+          Add Crypto Address
+        </button>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="rounded-lg border bg-card text-card-foreground shadow-sm p-4">
+          <p className="text-xs font-medium text-muted-foreground uppercase">Total Wallets</p>
+          <p className="text-2xl font-bold mt-1">{addresses.length}</p>
+        </div>
+        <div className="rounded-lg border bg-card text-card-foreground shadow-sm p-4">
+          <p className="text-xs font-medium text-muted-foreground uppercase">Active on Deposit Page</p>
+          <p className="text-2xl font-bold mt-1 text-emerald-600 dark:text-emerald-400">
+            {activeCount}
+          </p>
+        </div>
+        <div className="rounded-lg border bg-card text-card-foreground shadow-sm p-4">
+          <p className="text-xs font-medium text-muted-foreground uppercase">Hidden / Paused</p>
+          <p className="text-2xl font-bold mt-1 text-gray-500 dark:text-gray-400">
+            {addresses.length - activeCount}
+          </p>
+        </div>
+      </div>
+
+      {addresses.length === 0 ? (
+        <div className="rounded-lg border border-dashed bg-card text-card-foreground p-8 text-center space-y-3">
+          <Wallet className="h-10 w-10 mx-auto text-muted-foreground" />
+          <h3 className="text-lg font-semibold">No Crypto Deposit Addresses Configured</h3>
+          <p className="text-sm text-muted-foreground max-w-md mx-auto">
+            Add your live BTC, USDT, ETH, USDC, or SOL deposit wallet addresses here. Active addresses appear immediately on every member&apos;s Deposit page.
+          </p>
+          <button
+            type="button"
+            onClick={openAddModal}
+            className="inline-flex items-center justify-center gap-2 rounded-md text-sm font-medium bg-emerald-600 hover:bg-emerald-700 text-white h-10 px-4"
+          >
+            <Plus className="h-4 w-4" />
+            Add First Crypto Address
+          </button>
+        </div>
+      ) : (
+        <div className="rounded-lg border bg-card text-card-foreground shadow-sm overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="min-w-full divide-y divide-border text-sm">
+              <thead className="bg-muted">
+                <tr>
+                  <th className="px-4 py-3 text-left text-xs font-medium text-muted-foreground uppercase">
+                    Asset / Network
+                  </th>
+                  <th className="px-4 py-3 text-left text-xs font-medium text-muted-foreground uppercase">
+                    Wallet Address
+                  </th>
+                  <th className="px-4 py-3 text-left text-xs font-medium text-muted-foreground uppercase">
+                    Min Deposit
+                  </th>
+                  <th className="px-4 py-3 text-left text-xs font-medium text-muted-foreground uppercase">
+                    Status
+                  </th>
+                  <th className="px-4 py-3 text-right text-xs font-medium text-muted-foreground uppercase">
+                    Actions
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border bg-card">
+                {addresses.map((item) => (
+                  <tr key={item.id} className="hover:bg-muted/40">
+                    <td className="px-4 py-3">
+                      <div className="flex items-center gap-3">
+                        <div className="h-9 w-9 rounded-full bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 flex items-center justify-center font-bold text-xs shrink-0">
+                          {item.ticker.slice(0, 4)}
+                        </div>
+                        <div>
+                          <p className="font-semibold">
+                            {item.name} ({item.ticker})
+                          </p>
+                          <p className="text-xs text-muted-foreground">{item.network}</p>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="flex items-center gap-2 max-w-xs">
+                        <span className="font-mono text-xs break-all">{item.address}</span>
+                        <button
+                          type="button"
+                          onClick={() => handleCopy(item.id, item.address)}
+                          className="shrink-0 rounded-md border border-input bg-background hover:bg-accent p-1 text-xs"
+                          title="Copy wallet address"
+                        >
+                          {copiedId === item.id ? (
+                            <Check className="h-3.5 w-3.5 text-emerald-600" />
+                          ) : (
+                            <Copy className="h-3.5 w-3.5" />
+                          )}
+                        </button>
+                      </div>
+                      {item.memoTag && (
+                        <p className="text-xs text-muted-foreground font-mono mt-1">
+                          Memo/Tag: {item.memoTag}
+                        </p>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 text-xs font-medium">
+                      {item.minDeposit > 0 ? formatCurrency(item.minDeposit) : 'No minimum'}
+                    </td>
+                    <td className="px-4 py-3">
+                      <span
+                        className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                          item.active
+                            ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400'
+                            : 'bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300'
+                        }`}
+                      >
+                        {item.active ? 'Active' : 'Hidden'}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="flex items-center justify-end gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => onToggleActive(item.id)}
+                          className="inline-flex items-center gap-1 rounded-md border border-input bg-background hover:bg-accent text-xs font-medium h-8 px-2.5"
+                        >
+                          {item.active ? (
+                            <>
+                              <Lock className="h-3.5 w-3.5" />
+                              Hide
+                            </>
+                          ) : (
+                            <>
+                              <Unlock className="h-3.5 w-3.5" />
+                              Enable
+                            </>
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(item)}
+                          className="inline-flex items-center gap-1 rounded-md border border-input bg-background hover:bg-accent text-xs font-medium h-8 px-2.5"
+                        >
+                          <Edit className="h-3.5 w-3.5" />
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onDeleteAddress(item.id)}
+                          className="inline-flex items-center justify-center rounded-md border border-red-200 dark:border-red-800 text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 h-8 w-8"
+                          title="Delete crypto address"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {showModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
+          onClick={() => setShowModal(false)}
+        >
+          <div
+            className="w-full max-w-lg rounded-lg border bg-card text-card-foreground shadow-lg p-6 space-y-4 max-h-[90vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-semibold">
+                {editingId ? 'Edit Crypto Deposit Address' : 'Add Crypto Deposit Address'}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowModal(false)}
+                className="rounded-md p-1 text-muted-foreground hover:bg-accent"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {!editingId && (
+              <div>
+                <p className="text-xs font-medium text-muted-foreground mb-2">Quick Asset Presets</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {CRYPTO_PRESETS.map((preset) => (
+                    <button
+                      key={`${preset.ticker}-${preset.network}`}
+                      type="button"
+                      onClick={() => {
+                        setName(preset.name);
+                        setTicker(preset.ticker);
+                        setNetwork(preset.network);
+                      }}
+                      className="rounded-full border border-input bg-background hover:bg-accent px-2.5 py-1 text-xs font-medium"
+                    >
+                      {preset.ticker} · {preset.network.split(' ')[0]}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="text-sm font-medium block mb-1">Coin Name *</label>
+                  <input
+                    type="text"
+                    required
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder="e.g. Bitcoin"
+                    className={INPUT_CLS}
+                  />
+                </div>
+                <div>
+                  <label className="text-sm font-medium block mb-1">Ticker Symbol *</label>
+                  <input
+                    type="text"
+                    required
+                    value={ticker}
+                    onChange={(e) => setTicker(e.target.value.toUpperCase())}
+                    placeholder="e.g. BTC, USDT"
+                    className={INPUT_CLS}
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="text-sm font-medium block mb-1">Network *</label>
+                  <input
+                    type="text"
+                    required
+                    value={network}
+                    onChange={(e) => setNetwork(e.target.value)}
+                    placeholder="e.g. TRC-20, ERC-20, Bitcoin"
+                    className={INPUT_CLS}
+                  />
+                </div>
+                <div>
+                  <label className="text-sm font-medium block mb-1">Minimum Deposit (USD)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={minDeposit}
+                    onChange={(e) => setMinDeposit(e.target.value)}
+                    className={INPUT_CLS}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="text-sm font-medium block mb-1">Deposit Wallet Address *</label>
+                <input
+                  type="text"
+                  required
+                  value={address}
+                  onChange={(e) => setAddress(e.target.value)}
+                  placeholder="Paste your live wallet address"
+                  className={`${INPUT_CLS} font-mono`}
+                />
+              </div>
+
+              <div>
+                <label className="text-sm font-medium block mb-1">
+                  Memo / Destination Tag (Optional)
+                </label>
+                <input
+                  type="text"
+                  value={memoTag}
+                  onChange={(e) => setMemoTag(e.target.value)}
+                  placeholder="Required for XRP, XLM, BNB if applicable"
+                  className={`${INPUT_CLS} font-mono`}
+                />
+              </div>
+
+              <div>
+                <label className="text-sm font-medium block mb-1">
+                  Deposit Instructions (Optional)
+                </label>
+                <textarea
+                  rows={2}
+                  value={instructions}
+                  onChange={(e) => setInstructions(e.target.value)}
+                  placeholder="e.g. Send only USDT on the TRC-20 network. Credited after 2 confirmations."
+                  className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                />
+              </div>
+
+              <label className="flex items-center gap-2 text-sm cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={active}
+                  onChange={(e) => setActive(e.target.checked)}
+                  className="h-4 w-4 rounded border-input"
+                />
+                <span>Active (visible to members on the Deposit page)</span>
+              </label>
+
+              {formError && (
+                <div className="rounded-md border border-red-200 bg-red-50 dark:bg-red-900/20 dark:border-red-800 px-3 py-2 text-xs text-red-700 dark:text-red-300">
+                  {formError}
+                </div>
+              )}
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowModal(false)}
+                  className="inline-flex items-center justify-center rounded-md border border-input bg-background hover:bg-accent h-10 px-4 text-sm font-medium"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="inline-flex items-center justify-center rounded-md bg-emerald-600 hover:bg-emerald-700 text-white h-10 px-4 text-sm font-medium"
+                >
+                  {editingId ? 'Save Changes' : 'Save Crypto Address'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+

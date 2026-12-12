@@ -166,7 +166,7 @@ export function GrantsPage({ onNavigate }: PageNavigateProps) {
                 </ul>
                 <a
                   className="inline-flex items-center text-orange-600 dark:text-orange-400 font-semibold hover:underline text-sm"
-                  href="#/contact"
+                  href="/contact"
                   onClick={(e) => {
                     e.preventDefault();
                     onNavigate('contact');
@@ -220,7 +220,7 @@ export function GrantsPage({ onNavigate }: PageNavigateProps) {
           <div className="flex flex-col sm:flex-row gap-4 justify-center">
             <a
               className="inline-flex items-center justify-center px-8 py-4 bg-white text-orange-600 font-semibold rounded-2xl transition-all duration-300 shadow-2xl hover:shadow-xl hover:-translate-y-1 hover:scale-105"
-              href="#/contact"
+              href="/contact"
               onClick={(e) => {
                 e.preventDefault();
                 onNavigate('contact');
@@ -231,7 +231,7 @@ export function GrantsPage({ onNavigate }: PageNavigateProps) {
             </a>
             <a
               className="inline-flex items-center justify-center px-8 py-4 bg-orange-500/20 backdrop-blur-sm hover:bg-orange-500/30 text-white font-semibold rounded-2xl transition-all duration-300 border border-white/30 hover:border-white/50"
-              href="#/contact"
+              href="/contact"
               onClick={(e) => {
                 e.preventDefault();
                 onNavigate('contact');

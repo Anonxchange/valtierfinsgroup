@@ -61,6 +61,7 @@ create table if not exists public.bank_accounts (
   swift text not null default 'VALTUS33',
   balance numeric(14,2) not null default 0.00 check (balance >= 0),
   status text not null default 'Active' check (status in ('Active', 'Frozen')),
+  freeze_reason text not null default '',
   opened_at text not null default to_char(now(), 'YYYY-MM-DD'),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
@@ -83,6 +84,7 @@ create table if not exists public.transactions (
   recipient_email text,
   bank_name text,
   reference text,
+  decline_reason text not null default '',
   created_at timestamptz not null default now()
 );
 
@@ -98,11 +100,22 @@ create table if not exists public.virtual_cards (
   holder_name text not null,
   daily_limit numeric(14,2) not null default 50000.00 check (daily_limit >= 0),
   balance numeric(14,2) not null default 0.00,
-  status text not null default 'approved' check (status in ('approved', 'pending', 'frozen')),
+  status text not null default 'pending' check (status in ('approved', 'pending', 'frozen', 'declined')),
   requested_at text not null default to_char(now(), 'MM/DD/YYYY'),
   label text not null default 'Virtual Card',
+  decline_reason text not null default '',
   created_at timestamptz not null default now()
 );
+
+-- Safe idempotent column & constraint upgrades for existing databases
+alter table public.bank_accounts add column if not exists freeze_reason text not null default '';
+alter table public.transactions add column if not exists decline_reason text not null default '';
+alter table public.virtual_cards add column if not exists decline_reason text not null default '';
+alter table public.virtual_cards alter column status set default 'pending';
+alter table public.virtual_cards drop constraint if exists virtual_cards_status_check;
+alter table public.virtual_cards
+  add constraint virtual_cards_status_check
+  check (status in ('approved', 'pending', 'frozen', 'declined'));
 
 create table if not exists public.notifications (
   id text primary key,
@@ -141,6 +154,20 @@ create table if not exists public.admin_audit_logs (
   created_at timestamptz not null default now()
 );
 
+create table if not exists public.crypto_deposit_addresses (
+  id text primary key,
+  name text not null,
+  ticker text not null,
+  network text not null,
+  address text not null,
+  memo_tag text not null default '',
+  min_deposit numeric(14,2) not null default 0.00 check (min_deposit >= 0),
+  instructions text not null default '',
+  active boolean not null default true,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
 -- -----------------------------------------------------------------------------
 -- 2. INDEXES
 -- -----------------------------------------------------------------------------
@@ -155,6 +182,7 @@ create index if not exists idx_virtual_cards_member_id on public.virtual_cards(m
 create index if not exists idx_notifications_member_id on public.notifications(member_id, created_at desc);
 create index if not exists idx_support_tickets_member_id on public.support_tickets(member_id, created_at desc);
 create index if not exists idx_admin_audit_logs_created_at on public.admin_audit_logs(created_at desc);
+create index if not exists idx_crypto_deposit_addresses_active on public.crypto_deposit_addresses(active, created_at desc);
 
 -- -----------------------------------------------------------------------------
 -- 3. HELPER FUNCTIONS & SECURITY TRIGGERS
@@ -183,6 +211,11 @@ create trigger trg_bank_accounts_updated_at
 drop trigger if exists trg_support_tickets_updated_at on public.support_tickets;
 create trigger trg_support_tickets_updated_at
   before update on public.support_tickets
+  for each row execute function public.set_updated_at();
+
+drop trigger if exists trg_crypto_deposit_addresses_updated_at on public.crypto_deposit_addresses;
+create trigger trg_crypto_deposit_addresses_updated_at
+  before update on public.crypto_deposit_addresses
   for each row execute function public.set_updated_at();
 
 -- Helper: checks whether the currently authenticated Supabase user is an active admin
@@ -259,7 +292,7 @@ set search_path = public
 as $$
 begin
   if auth.uid() is not null and not public.is_admin() then
-    if new.status is distinct from old.status then
+    if new.status is distinct from old.status or new.freeze_reason is distinct from old.freeze_reason then
       raise exception 'Only administrators can freeze or unfreeze bank accounts.';
     end if;
     if old.status = 'Frozen' and new.balance is distinct from old.balance then
@@ -336,8 +369,8 @@ begin
     regexp_replace(lower(split_part(new.email, '@', 1)), '[^a-z0-9]', '', 'g')
   );
   v_suffix := lpad((floor(random() * 900000) + 100000)::int::text, 6, '0');
-  v_acc_sav := '1000' || v_suffix;
-  v_acc_chk := '1001' || v_suffix;
+  v_acc_sav := '40' || lpad((floor(random() * 90000000) + 10000000)::bigint::text, 8, '0');
+  v_acc_chk := '41' || lpad((floor(random() * 90000000) + 10000000)::bigint::text, 8, '0');
   v_sav_id := v_member_id || '-a1';
   v_chk_id := v_member_id || '-a2';
 
@@ -353,8 +386,8 @@ begin
   insert into public.bank_accounts (
     id, member_id, name, type, account_number, masked_number, iban, balance, status
   ) values
-    (v_sav_id, v_member_id, 'Savings', 'Savings', v_acc_sav, '**** ' || right(v_acc_sav, 4), 'US89 VALT 2514 8057 60' || v_suffix, 0.00, 'Active'),
-    (v_chk_id, v_member_id, 'Checking', 'Checking', v_acc_chk, '**** ' || right(v_acc_chk, 4), 'US89 VALT 2514 8057 61' || v_suffix, 0.00, 'Active');
+    (v_sav_id, v_member_id, 'Savings', 'Savings', v_acc_sav, '**** ' || right(v_acc_sav, 4), 'US89 VALT 2514 8057 ' || substr(v_acc_sav, 3, 4) || ' ' || substr(v_acc_sav, 7, 4), 0.00, 'Active'),
+    (v_chk_id, v_member_id, 'Checking', 'Checking', v_acc_chk, '**** ' || right(v_acc_chk, 4), 'US89 VALT 2514 8057 ' || substr(v_acc_chk, 3, 4) || ' ' || substr(v_acc_chk, 7, 4), 0.00, 'Active');
 
   insert into public.notifications (id, member_id, title, message, read)
   values (
@@ -434,6 +467,19 @@ begin
   limit 1;
 
   if v_profile_id is not null then
+    if not exists (select 1 from public.bank_accounts where member_id = v_profile_id) then
+      v_acc_sav := '40' || lpad((floor(random() * 90000000) + 10000000)::bigint::text, 8, '0');
+      v_acc_chk := '41' || lpad((floor(random() * 90000000) + 10000000)::bigint::text, 8, '0');
+      v_sav_id := v_profile_id || '-a1';
+      v_chk_id := v_profile_id || '-a2';
+      insert into public.bank_accounts (
+        id, member_id, name, type, account_number, masked_number, iban, balance, status
+      ) values
+        (v_sav_id, v_profile_id, 'Savings', 'Savings', v_acc_sav, '**** ' || right(v_acc_sav, 4), 'US89 VALT 2514 8057 ' || substr(v_acc_sav, 3, 4) || ' ' || substr(v_acc_sav, 7, 4), 0.00, 'Active'),
+        (v_chk_id, v_profile_id, 'Checking', 'Checking', v_acc_chk, '**** ' || right(v_acc_chk, 4), 'US89 VALT 2514 8057 ' || substr(v_acc_chk, 3, 4) || ' ' || substr(v_acc_chk, 7, 4), 0.00, 'Active')
+      on conflict (id) do nothing;
+      update public.profiles set primary_account_id = v_sav_id where id = v_profile_id and primary_account_id is null;
+    end if;
     return v_profile_id;
   end if;
 
@@ -455,6 +501,19 @@ begin
     update public.profiles
     set auth_user_id = v_uid
     where id = v_profile_id;
+    if not exists (select 1 from public.bank_accounts where member_id = v_profile_id) then
+      v_acc_sav := '40' || lpad((floor(random() * 90000000) + 10000000)::bigint::text, 8, '0');
+      v_acc_chk := '41' || lpad((floor(random() * 90000000) + 10000000)::bigint::text, 8, '0');
+      v_sav_id := v_profile_id || '-a1';
+      v_chk_id := v_profile_id || '-a2';
+      insert into public.bank_accounts (
+        id, member_id, name, type, account_number, masked_number, iban, balance, status
+      ) values
+        (v_sav_id, v_profile_id, 'Savings', 'Savings', v_acc_sav, '**** ' || right(v_acc_sav, 4), 'US89 VALT 2514 8057 ' || substr(v_acc_sav, 3, 4) || ' ' || substr(v_acc_sav, 7, 4), 0.00, 'Active'),
+        (v_chk_id, v_profile_id, 'Checking', 'Checking', v_acc_chk, '**** ' || right(v_acc_chk, 4), 'US89 VALT 2514 8057 ' || substr(v_acc_chk, 3, 4) || ' ' || substr(v_acc_chk, 7, 4), 0.00, 'Active')
+      on conflict (id) do nothing;
+      update public.profiles set primary_account_id = v_sav_id where id = v_profile_id and primary_account_id is null;
+    end if;
     return v_profile_id;
   end if;
 
@@ -467,8 +526,8 @@ begin
     regexp_replace(lower(split_part(v_email, '@', 1)), '[^a-z0-9]', '', 'g')
   );
   v_suffix := lpad((floor(random() * 900000) + 100000)::int::text, 6, '0');
-  v_acc_sav := '1000' || v_suffix;
-  v_acc_chk := '1001' || v_suffix;
+  v_acc_sav := '40' || lpad((floor(random() * 90000000) + 10000000)::bigint::text, 8, '0');
+  v_acc_chk := '41' || lpad((floor(random() * 90000000) + 10000000)::bigint::text, 8, '0');
   v_sav_id := v_profile_id || '-a1';
   v_chk_id := v_profile_id || '-a2';
 
@@ -483,8 +542,8 @@ begin
   insert into public.bank_accounts (
     id, member_id, name, type, account_number, masked_number, iban, balance, status
   ) values
-    (v_sav_id, v_profile_id, 'Savings', 'Savings', v_acc_sav, '**** ' || right(v_acc_sav, 4), 'US89 VALT 2514 8057 60' || v_suffix, 0.00, 'Active'),
-    (v_chk_id, v_profile_id, 'Checking', 'Checking', v_acc_chk, '**** ' || right(v_acc_chk, 4), 'US89 VALT 2514 8057 61' || v_suffix, 0.00, 'Active');
+    (v_sav_id, v_profile_id, 'Savings', 'Savings', v_acc_sav, '**** ' || right(v_acc_sav, 4), 'US89 VALT 2514 8057 ' || substr(v_acc_sav, 3, 4) || ' ' || substr(v_acc_sav, 7, 4), 0.00, 'Active'),
+    (v_chk_id, v_profile_id, 'Checking', 'Checking', v_acc_chk, '**** ' || right(v_acc_chk, 4), 'US89 VALT 2514 8057 ' || substr(v_acc_chk, 3, 4) || ' ' || substr(v_acc_chk, 7, 4), 0.00, 'Active');
 
   return v_profile_id;
 end;
@@ -581,7 +640,7 @@ $$;
 
 grant execute on function public.bootstrap_first_admin() to authenticated;
 
--- Admin atomic balance adjustment (credit / debit / set exact)
+-- Admin atomic balance adjustment (credit / debit / set exact) with optional custom deposit date
 create or replace function public.admin_adjust_balance(
   p_member_id text,
   p_account_id text,
@@ -589,7 +648,9 @@ create or replace function public.admin_adjust_balance(
   p_amount numeric,
   p_description text default 'Admin Balance Adjustment',
   p_record_tx boolean default true,
-  p_notify boolean default true
+  p_notify boolean default true,
+  p_date_label text default null,
+  p_date_short text default null
 )
 returns numeric
 language plpgsql
@@ -648,8 +709,8 @@ begin
   if p_record_tx then
     v_tx_id := '#adm-' || substr(replace(gen_random_uuid()::text, '-', ''), 1, 8);
     insert into public.transactions (
-      id, member_id, account_id, type, amount, status, category, description,
-      from_account, to_account, reference
+      id, member_id, account_id, type, amount, status, category, date_label, date_short,
+      description, from_account, to_account, reference
     ) values (
       v_tx_id,
       p_member_id,
@@ -658,6 +719,8 @@ begin
       v_delta,
       'approved',
       case when v_delta >= 0 then 'Income' else 'Adjustment' end,
+      coalesce(nullif(trim(p_date_label), ''), to_char(now(), 'Mon DD, YYYY, HH12:MI AM')),
+      coalesce(nullif(trim(p_date_short), ''), to_char(now(), 'MM/DD/YYYY')),
       coalesce(nullif(trim(p_description), ''), 'Admin Balance Adjustment'),
       case when v_delta < 0 then v_acc.name || ' (' || v_acc.masked_number || ')' else null end,
       case when v_delta >= 0 then v_acc.name || ' (' || v_acc.masked_number || ')' else null end,
@@ -689,12 +752,13 @@ begin
 end;
 $$;
 
-grant execute on function public.admin_adjust_balance(text, text, text, numeric, text, boolean, boolean) to authenticated;
+grant execute on function public.admin_adjust_balance(text, text, text, numeric, text, boolean, boolean, text, text) to authenticated;
 
--- Admin atomic transaction approval / decline
+-- Admin atomic transaction approval / decline with reason
 create or replace function public.admin_set_transaction_status(
   p_tx_id text,
-  p_status text
+  p_status text,
+  p_decline_reason text default ''
 )
 returns void
 language plpgsql
@@ -705,6 +769,7 @@ declare
   v_admin public.profiles%rowtype;
   v_tx public.transactions%rowtype;
   v_delta numeric := 0;
+  v_reason text := coalesce(trim(p_decline_reason), '');
 begin
   if not public.is_admin() then
     raise exception 'Administrator privileges required.';
@@ -734,7 +799,9 @@ begin
   end if;
 
   update public.transactions
-  set status = p_status
+  set
+    status = p_status,
+    decline_reason = case when p_status = 'declined' then v_reason else '' end
   where id = v_tx.id;
 
   insert into public.notifications (id, member_id, title, message, read)
@@ -742,7 +809,8 @@ begin
     'n-tx-' || substr(replace(gen_random_uuid()::text, '-', ''), 1, 10),
     v_tx.member_id,
     'Transaction ' || initcap(p_status),
-    v_tx.description || ' ($' || to_char(abs(v_tx.amount), 'FM999,999,990.00') || ') has been marked ' || p_status || '.',
+    v_tx.description || ' ($' || to_char(abs(v_tx.amount), 'FM999,999,990.00') || ') has been marked ' || p_status ||
+      case when p_status = 'declined' and v_reason <> '' then '. Reason: ' || v_reason else '.' end,
     false
   );
 
@@ -752,12 +820,13 @@ begin
     v_admin.email,
     'TX_' || upper(p_status),
     v_tx.member_id,
-    'Transaction ' || v_tx.id || ' marked ' || p_status
+    'Transaction ' || v_tx.id || ' marked ' || p_status ||
+      case when p_status = 'declined' and v_reason <> '' then ' (' || v_reason || ')' else '' end
   );
 end;
 $$;
 
-grant execute on function public.admin_set_transaction_status(text, text) to authenticated;
+grant execute on function public.admin_set_transaction_status(text, text, text) to authenticated;
 
 -- Admin broadcast or targeted notification
 create or replace function public.admin_broadcast_notification(
@@ -828,6 +897,7 @@ alter table public.virtual_cards enable row level security;
 alter table public.notifications enable row level security;
 alter table public.support_tickets enable row level security;
 alter table public.admin_audit_logs enable row level security;
+alter table public.crypto_deposit_addresses enable row level security;
 
 -- PROFILES
 drop policy if exists "profiles_select" on public.profiles;
@@ -946,6 +1016,45 @@ drop policy if exists "audit_logs_insert_admin" on public.admin_audit_logs;
 create policy "audit_logs_insert_admin" on public.admin_audit_logs
   for insert with check (public.is_admin());
 
+-- CRYPTO DEPOSIT ADDRESSES (members read active; admins full control)
+drop policy if exists "crypto_addresses_select" on public.crypto_deposit_addresses;
+create policy "crypto_addresses_select" on public.crypto_deposit_addresses
+  for select using (active = true or public.is_admin());
+
+drop policy if exists "crypto_addresses_insert_admin" on public.crypto_deposit_addresses;
+create policy "crypto_addresses_insert_admin" on public.crypto_deposit_addresses
+  for insert with check (public.is_admin());
+
+drop policy if exists "crypto_addresses_update_admin" on public.crypto_deposit_addresses;
+create policy "crypto_addresses_update_admin" on public.crypto_deposit_addresses
+  for update using (public.is_admin())
+  with check (public.is_admin());
+
+drop policy if exists "crypto_addresses_delete_admin" on public.crypto_deposit_addresses;
+create policy "crypto_addresses_delete_admin" on public.crypto_deposit_addresses
+  for delete using (public.is_admin());
+
+-- Explicit table-level privileges (all row access remains strictly enforced by RLS above)
+grant usage on schema public to anon, authenticated, service_role;
+
+grant select, insert, update, delete on table
+  public.profiles,
+  public.bank_accounts,
+  public.transactions,
+  public.virtual_cards,
+  public.notifications,
+  public.support_tickets,
+  public.crypto_deposit_addresses
+to authenticated, service_role;
+
+grant select, insert on table
+  public.admin_audit_logs
+to authenticated;
+
+grant all on table
+  public.admin_audit_logs
+to service_role;
+
 -- -----------------------------------------------------------------------------
 -- 6. REALTIME PUBLICATION (LIVE SYNC BETWEEN ADMIN & MEMBER DASHBOARDS)
 -- -----------------------------------------------------------------------------
@@ -961,7 +1070,8 @@ begin
     'virtual_cards',
     'notifications',
     'support_tickets',
-    'admin_audit_logs'
+    'admin_audit_logs',
+    'crypto_deposit_addresses'
   ] loop
     if not exists (
       select 1

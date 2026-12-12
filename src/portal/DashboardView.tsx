@@ -19,7 +19,11 @@ import {
 import {
   BankAccount,
   BankingPortalState,
+  VALTIER_ROUTING_NUMBER,
+  VALTIER_SWIFT,
+  deriveDeterministicAccountNumber,
   formatCurrency,
+  formatIbanFromAccount,
 } from '../types/banking';
 import { PageId } from '../types/routes';
 import { DEFAULT_AVATAR_SRC } from './PortalLayout';
@@ -27,6 +31,7 @@ import { DEFAULT_AVATAR_SRC } from './PortalLayout';
 interface DashboardViewProps {
   state: BankingPortalState;
   unreadNotifications: number;
+  isAdmin?: boolean;
   onToggleTheme: () => void;
   onNavigate: (page: PageId) => void;
   onSelectPrimaryAccount: (accountId: string) => void;
@@ -46,6 +51,7 @@ interface DashboardViewProps {
 export function DashboardView({
   state,
   unreadNotifications,
+  isAdmin = false,
   onToggleTheme,
   onNavigate,
   onSelectPrimaryAccount,
@@ -65,40 +71,41 @@ export function DashboardView({
   const [reqAmount, setReqAmount] = useState('');
   const [reqNote, setReqNote] = useState('');
 
+  const fallbackAccNum = deriveDeterministicAccountNumber(
+    state.profile.clientNumber || state.profile.email || 'valtier'
+  );
   const primaryAccount: BankAccount =
     state.accounts.find((a) => a.id === state.primaryAccountId) ??
     state.accounts[0] ?? {
       id: 'default-savings',
       name: 'Savings',
       type: 'Savings',
-      accountNumber: '1000000000',
-      maskedNumber: '**** 0000',
-      routingNumber: '251480576',
-      iban: 'US89 VALT 2514 8057 6000 0000',
-      swift: 'VALTUS33',
+      accountNumber: fallbackAccNum,
+      maskedNumber: `**** ${fallbackAccNum.slice(-4)}`,
+      routingNumber: VALTIER_ROUTING_NUMBER,
+      iban: formatIbanFromAccount(fallbackAccNum),
+      swift: VALTIER_SWIFT,
       balance: 0,
       status: 'Active',
       openedAt: new Date().toISOString().slice(0, 10),
     };
 
-  // Match app_c6295111.html summary calculations (December monthly deposits/expenses)
+  const currentMonthPrefix = new Date().toLocaleString('en-US', { month: 'short' });
   const monthlyDeposits = state.transactions
-    .filter((t) => t.amount > 0 && t.status === 'approved' && t.date.startsWith('Dec'))
+    .filter((t) => t.amount > 0 && t.status === 'approved' && t.date.startsWith(currentMonthPrefix))
     .reduce((sum, t) => sum + t.amount, 0);
 
   const monthlyExpenses = state.transactions
-    .filter((t) => t.amount < 0 && t.status === 'approved' && t.date.startsWith('Dec'))
+    .filter((t) => t.amount < 0 && t.status === 'approved' && t.date.startsWith(currentMonthPrefix))
     .reduce((sum, t) => sum + Math.abs(t.amount), 0);
 
   const totalVolume = state.transactions.reduce((sum, t) => sum + Math.abs(t.amount), 0);
 
   const pendingTotal = state.transactions
-    .filter((t) => t.status === 'pending' && t.type === 'wire transfer')
+    .filter((t) => t.status === 'pending')
     .reduce((sum, t) => sum + Math.abs(t.amount), 0);
 
-  const pendingWireCount = state.transactions.filter(
-    (t) => t.status === 'pending' && t.type === 'wire transfer'
-  ).length;
+  const pendingWireCount = state.transactions.filter((t) => t.status === 'pending').length;
 
   // Match exact order shown in p-dashboard: Savings, Business, Checking (+ any newly opened)
   const orderedAccounts = [...state.accounts].sort((a, b) => {
@@ -169,15 +176,17 @@ export function DashboardView({
           </div>
 
           <div className="flex items-center space-x-4">
-            <button
-              type="button"
-              onClick={() => onNavigate('admin')}
-              title="Admin Control Center"
-              aria-label="Admin Control Center"
-              className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 hover:bg-accent hover:text-accent-foreground h-10 w-10 relative"
-            >
-              <Shield className="h-5 w-5" />
-            </button>
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={() => onNavigate('admin')}
+                title="Admin Control Center"
+                aria-label="Admin Control Center"
+                className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 hover:bg-accent hover:text-accent-foreground h-10 w-10 relative"
+              >
+                <Shield className="h-5 w-5" />
+              </button>
+            )}
 
             <button
               type="button"
@@ -294,14 +303,25 @@ export function DashboardView({
                 <p className="text-xl font-semibold">Primary Account</p>
               </div>
               <div className="flex gap-2">
-                <div className="inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 hover:bg-primary/80 bg-green-500/20 text-green-100 border-green-300/30">
+                <div
+                  className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors ${
+                    primaryAccount.status === 'Frozen'
+                      ? 'bg-destructive text-destructive-foreground border-transparent'
+                      : 'bg-green-500/20 text-green-100 border-green-300/30'
+                  }`}
+                >
                   Account {primaryAccount.status}
                 </div>
-                <div className="inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 hover:bg-primary/80 bg-white/20 text-white border-white/30">
+                <div className="inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors bg-white/20 text-white border-white/30">
                   Verified &amp; Secured
                 </div>
               </div>
             </div>
+            {primaryAccount.status === 'Frozen' && primaryAccount.freezeReason && (
+              <div className="mb-4 rounded-lg bg-white/20 border border-white/30 px-3 py-2 text-xs text-white">
+                Account Frozen — {primaryAccount.freezeReason}
+              </div>
+            )}
 
             <div className="mb-6">
               <p className="text-blue-100 text-sm mb-2">
@@ -366,10 +386,21 @@ export function DashboardView({
                   </div>
                   <div className="flex items-center justify-between text-sm">
                     <p className="text-gray-500 dark:text-gray-400">{acc.maskedNumber}</p>
-                    <div className="inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 border-transparent bg-primary text-primary-foreground hover:bg-primary/80">
+                    <div
+                      className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors border-transparent ${
+                        acc.status === 'Frozen'
+                          ? 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400'
+                          : 'bg-primary text-primary-foreground hover:bg-primary/80'
+                      }`}
+                    >
                       {acc.status}
                     </div>
                   </div>
+                  {acc.status === 'Frozen' && acc.freezeReason && (
+                    <p className="mt-2 text-xs text-red-600 dark:text-red-400 truncate" title={acc.freezeReason}>
+                      Reason: {acc.freezeReason}
+                    </p>
+                  )}
                 </div>
               </div>
             ))}
@@ -430,6 +461,14 @@ export function DashboardView({
                     <FileText className="h-6 w-6 mb-2" />
                     Statement
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('support')}
+                    className="gap-2 whitespace-nowrap rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 border border-input bg-background hover:bg-accent hover:text-accent-foreground px-4 py-2 h-24 flex flex-col items-center justify-center"
+                  >
+                    <Shield className="h-6 w-6 mb-2" />
+                    Help Center
+                  </button>
                 </div>
               </div>
             </div>
@@ -442,7 +481,7 @@ export function DashboardView({
                   Recent Transactions
                 </div>
                 <a
-                  href="#/transaction-history"
+                  href="/transaction-history"
                   onClick={(e) => {
                     e.preventDefault();
                     onNavigate('transaction-history');
@@ -478,6 +517,11 @@ export function DashboardView({
                           <div>
                             <p className="font-medium">{tx.description}</p>
                             <p className="text-sm text-gray-500 dark:text-gray-400">{tx.date}</p>
+                            {tx.status === 'declined' && tx.declineReason && (
+                              <p className="text-xs text-red-600 dark:text-red-400 mt-0.5">
+                                Reason: {tx.declineReason}
+                              </p>
+                            )}
                           </div>
                         </div>
                         <div className="text-right">
@@ -495,10 +539,12 @@ export function DashboardView({
                             {tx.category}
                           </p>
                           <div
-                            className={`items-center rounded-full border font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 border-transparent mt-2 text-[10px] h-4 py-0 px-2 capitalize inline-flex ${
+                            className={`items-center rounded-full border font-semibold transition-colors border-transparent mt-2 text-[10px] h-4 py-0 px-2 capitalize inline-flex ${
                               tx.status === 'approved'
                                 ? 'bg-primary text-primary-foreground hover:bg-primary/80'
-                                : 'bg-secondary text-secondary-foreground hover:bg-secondary/80'
+                                : tx.status === 'declined'
+                                  ? 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400'
+                                  : 'bg-secondary text-secondary-foreground hover:bg-secondary/80'
                             }`}
                           >
                             {tx.status}

@@ -9,6 +9,7 @@ export interface BankAccount {
   swift: string;
   balance: number;
   status: 'Active' | 'Frozen';
+  freezeReason?: string;
   openedAt: string;
 }
 
@@ -37,6 +38,7 @@ export interface BankTransaction {
   recipientEmail?: string;
   bankName?: string;
   reference?: string;
+  declineReason?: string;
 }
 
 export interface VirtualCard {
@@ -50,7 +52,8 @@ export interface VirtualCard {
   holderName: string;
   dailyLimit: number;
   balance: number;
-  status: 'approved' | 'pending' | 'frozen';
+  status: 'approved' | 'pending' | 'frozen' | 'declined';
+  declineReason?: string;
   requestedAt: string;
   label: string;
 }
@@ -135,9 +138,62 @@ export interface MemberRecord extends BankingPortalState {
   createdAt: string;
 }
 
+export interface CryptoDepositAddress {
+  id: string;
+  name: string;
+  ticker: string;
+  network: string;
+  address: string;
+  memoTag?: string;
+  minDeposit: number;
+  instructions?: string;
+  active: boolean;
+  updatedAt: string;
+}
+
 export interface PlatformState {
   members: MemberRecord[];
   activeMemberId: string;
+  cryptoAddresses: CryptoDepositAddress[];
+}
+
+export const VALTIER_BANK_NAME = 'Valtier Financial Group';
+export const VALTIER_BANK_ADDRESS = '350 Fifth Avenue, Suite 4200, New York, NY 10118, USA';
+export const VALTIER_ROUTING_NUMBER = '251480576';
+export const VALTIER_SWIFT = 'VALTUS33';
+
+export function formatAccountNumber(accountNumber: string): string {
+  const digits = accountNumber.replace(/\D/g, '');
+  if (digits.length === 10) {
+    return `${digits.slice(0, 4)}-${digits.slice(4, 8)}-${digits.slice(8)}`;
+  }
+  return accountNumber;
+}
+
+export function formatIbanFromAccount(accountNumber: string): string {
+  const digits = accountNumber.replace(/\D/g, '').padStart(10, '4');
+  const tail8 = digits.slice(-8);
+  return `US89 VALT 2514 8057 ${tail8.slice(0, 4)} ${tail8.slice(4)}`;
+}
+
+export function generateUniqueAccountNumber(prefix = '40'): string {
+  const cleanPrefix = prefix.replace(/\D/g, '').slice(0, 2).padEnd(2, '4');
+  let rest = '';
+  for (let i = 0; i < 8; i += 1) {
+    rest += Math.floor(Math.random() * 10);
+  }
+  return `${cleanPrefix}${rest}`;
+}
+
+export function deriveDeterministicAccountNumber(seed: string, prefix = '40'): string {
+  const cleanPrefix = prefix.replace(/\D/g, '').slice(0, 2).padEnd(2, '4');
+  let hash = 2166136261;
+  for (let i = 0; i < seed.length; i += 1) {
+    hash ^= seed.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  const unsigned = (hash >>> 0).toString().padStart(8, '7').slice(-8);
+  return `${cleanPrefix}${unsigned}`;
 }
 
 export const STORAGE_KEY = 'valtier_portal_state_v1';
@@ -152,16 +208,16 @@ export const DEFAULT_PORTAL_STATE: BankingPortalState = {
     lastName: 'User',
     fullName: 'Demo User',
     username: 'demouser',
-    email: 'demo@example.com',
+    email: 'demo@valtierfingroup.com',
     phone: '',
-    addressLine1: '1 Sample Street',
+    addressLine1: '350 Fifth Avenue, Suite 4200',
     addressLine2: '',
     city: 'New York',
     state: 'NY',
-    zipCode: '10170',
+    zipCode: '10118',
     country: 'United States',
     dateOfBirth: '1990-01-01',
-    clientNumber: 'C-000000',
+    clientNumber: 'C-482910',
     transferPin: '1234',
   },
   accounts: [
@@ -169,11 +225,11 @@ export const DEFAULT_PORTAL_STATE: BankingPortalState = {
       id: 'a1',
       name: 'Savings',
       type: 'Savings',
-      accountNumber: '1000000000',
-      maskedNumber: '**** 0000',
-      routingNumber: '251480576',
-      iban: 'US89 VALT 2514 8057 6000 0000',
-      swift: 'VALTUS33',
+      accountNumber: '4082910421',
+      maskedNumber: '**** 0421',
+      routingNumber: VALTIER_ROUTING_NUMBER,
+      iban: 'US89 VALT 2514 8057 8291 0421',
+      swift: VALTIER_SWIFT,
       balance: 25000,
       status: 'Active',
       openedAt: '2024-03-14',
@@ -182,11 +238,11 @@ export const DEFAULT_PORTAL_STATE: BankingPortalState = {
       id: 'a2',
       name: 'Checking',
       type: 'Checking',
-      accountNumber: '1000001111',
-      maskedNumber: '**** 1111',
-      routingNumber: '251480576',
-      iban: 'US89 VALT 2514 8057 6000 1111',
-      swift: 'VALTUS33',
+      accountNumber: '4182911184',
+      maskedNumber: '**** 1184',
+      routingNumber: VALTIER_ROUTING_NUMBER,
+      iban: 'US89 VALT 2514 8057 8291 1184',
+      swift: VALTIER_SWIFT,
       balance: 8500,
       status: 'Active',
       openedAt: '2024-05-02',
@@ -195,11 +251,11 @@ export const DEFAULT_PORTAL_STATE: BankingPortalState = {
       id: 'a3',
       name: 'Business',
       type: 'Business',
-      accountNumber: '1000002222',
-      maskedNumber: '**** 2222',
-      routingNumber: '251480576',
-      iban: 'US89 VALT 2514 8057 6000 2222',
-      swift: 'VALTUS33',
+      accountNumber: '4282912290',
+      maskedNumber: '**** 2290',
+      routingNumber: VALTIER_ROUTING_NUMBER,
+      iban: 'US89 VALT 2514 8057 8291 2290',
+      swift: VALTIER_SWIFT,
       balance: 14750,
       status: 'Active',
       openedAt: '2024-09-18',
@@ -216,7 +272,7 @@ export const DEFAULT_PORTAL_STATE: BankingPortalState = {
       dateShort: '12/10/2026',
       description: 'Deposit',
       accountId: 'a1',
-      toAccount: 'Savings (**** 0000)',
+      toAccount: 'Savings (**** 0421)',
       reference: 'VFG-DEP-20261210-01',
     },
     {
@@ -229,7 +285,7 @@ export const DEFAULT_PORTAL_STATE: BankingPortalState = {
       dateShort: '12/08/2026',
       description: 'Electric bill',
       accountId: 'a2',
-      fromAccount: 'Checking (**** 1111)',
+      fromAccount: 'Checking (**** 1184)',
       toAccount: 'Metro Power Utility',
       reference: 'VFG-PAY-20261208-02',
     },
@@ -243,9 +299,9 @@ export const DEFAULT_PORTAL_STATE: BankingPortalState = {
       dateShort: '12/05/2026',
       description: 'Transfer Received',
       accountId: 'a1',
-      fromAccount: 'Savings (**** 0000)',
+      fromAccount: 'Savings (**** 0421)',
       toAccount: 'External Beneficiary (**** 8841)',
-      senderEmail: 'sample.sender@example.com',
+      senderEmail: 'settlements@valtierfingroup.com',
       reference: 'VFG-TRF-20261205-03',
     },
     {
@@ -298,7 +354,7 @@ export const DEFAULT_PORTAL_STATE: BankingPortalState = {
       cardNumber: '4000000000001234',
       expiry: '11/29',
       cvv: '842',
-      accountNumber: '1000000000',
+      accountNumber: '4082910421',
       accountId: 'a1',
       holderName: 'Demo User',
       dailyLimit: 100000,
@@ -579,6 +635,7 @@ export const DEFAULT_MEMBERS: MemberRecord[] = [
 export const DEFAULT_PLATFORM_STATE: PlatformState = {
   members: DEFAULT_MEMBERS,
   activeMemberId: 'mem-1',
+  cryptoAddresses: [],
 };
 
 function sanitizeMember(m: Partial<MemberRecord>, fallback: MemberRecord): MemberRecord {
@@ -608,7 +665,10 @@ export function loadPlatformState(): PlatformState {
         const activeId = members.some((m) => m.id === parsed.activeMemberId)
           ? (parsed.activeMemberId as string)
           : members[0].id;
-        return { members, activeMemberId: activeId };
+        const cryptoAddresses = Array.isArray(parsed.cryptoAddresses)
+          ? parsed.cryptoAddresses
+          : [];
+        return { members, activeMemberId: activeId, cryptoAddresses };
       }
     }
 
@@ -623,6 +683,7 @@ export function loadPlatformState(): PlatformState {
       return {
         members: [migratedPrimary, ...DEFAULT_MEMBERS.slice(1)],
         activeMemberId: 'mem-1',
+        cryptoAddresses: [],
       };
     }
 
@@ -649,16 +710,37 @@ export function formatCurrency(amount: number): string {
   }).format(amount);
 }
 
-export function formatNow(): { full: string; short: string; locale: string } {
-  const now = new Date();
-  const full = now.toLocaleString('en-US', {
+export function formatDateLabel(dateInput?: Date | string): {
+  full: string;
+  short: string;
+  locale: string;
+} {
+  let d: Date;
+  if (dateInput instanceof Date) {
+    d = Number.isNaN(dateInput.getTime()) ? new Date() : dateInput;
+  } else if (typeof dateInput === 'string' && dateInput.trim()) {
+    const parsed = new Date(dateInput);
+    d = Number.isNaN(parsed.getTime()) ? new Date() : parsed;
+  } else {
+    d = new Date();
+  }
+  const full = d.toLocaleString('en-US', {
     month: 'short',
     day: '2-digit',
     year: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
   });
-  const short = `${now.getMonth() + 1}/${now.getDate()}/${now.getFullYear()}`;
-  const locale = now.toLocaleString('en-US');
+  const short = `${d.getMonth() + 1}/${d.getDate()}/${d.getFullYear()}`;
+  const locale = d.toLocaleString('en-US');
   return { full, short, locale };
+}
+
+export function toDateTimeLocalValue(date: Date = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+export function formatNow(): { full: string; short: string; locale: string } {
+  return formatDateLabel(new Date());
 }

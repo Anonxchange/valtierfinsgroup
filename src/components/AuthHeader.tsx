@@ -46,7 +46,7 @@ export function AuthHeader({
         <div className="mr-4 hidden md:flex items-center">
           <a
             className="mr-6 flex items-center"
-            href="#/"
+            href="/"
             onClick={(e) => {
               e.preventDefault();
               go('home');
@@ -66,7 +66,7 @@ export function AuthHeader({
           <nav className="flex items-center space-x-6 text-sm font-medium">
             <a
               className="transition-colors hover:text-foreground/80 text-foreground/60"
-              href="#/"
+              href="/"
               onClick={(e) => {
                 e.preventDefault();
                 go('home');
@@ -76,7 +76,7 @@ export function AuthHeader({
             </a>
             <a
               className="transition-colors hover:text-foreground/80 text-foreground/60"
-              href="#/dashboard"
+              href="/dashboard"
               onClick={(e) => {
                 e.preventDefault();
                 go('dashboard');
@@ -86,7 +86,7 @@ export function AuthHeader({
             </a>
             <a
               className="transition-colors hover:text-foreground/80 text-foreground/60"
-              href="#/accounts"
+              href="/accounts"
               onClick={(e) => {
                 e.preventDefault();
                 go('accounts');
@@ -96,7 +96,7 @@ export function AuthHeader({
             </a>
             <a
               className="transition-colors hover:text-foreground/80 text-foreground/60"
-              href="#/transaction-history"
+              href="/transaction-history"
               onClick={(e) => {
                 e.preventDefault();
                 go('transaction-history');
@@ -110,7 +110,7 @@ export function AuthHeader({
         <div className="flex md:hidden items-center">
           <a
             className="flex items-center"
-            href="#/"
+            href="/"
             onClick={(e) => {
               e.preventDefault();
               go('home');

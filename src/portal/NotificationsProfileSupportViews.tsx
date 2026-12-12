@@ -1,15 +1,20 @@
-import { FormEvent, useState } from 'react';
+import { FormEvent, useRef, useState } from 'react';
 import {
+  AlertTriangle,
+  ArrowRight,
   Bell,
+  Building,
   Check,
   CheckCheck,
   CheckCircle,
   ChevronDown,
   Clock,
+  Copy,
   CreditCard,
   Eye,
   EyeOff,
   FileQuestion,
+  FileText,
   Headphones,
   KeyRound,
   Lock,
@@ -17,6 +22,7 @@ import {
   Mail,
   MessageSquare,
   Phone,
+  Search,
   Send,
   Shield,
   ShieldCheck,
@@ -24,11 +30,15 @@ import {
 } from 'lucide-react';
 import {
   BankAccount,
+  BankTransaction,
+  VALTIER_ROUTING_NUMBER,
+  VALTIER_SWIFT,
   formatCurrency,
   MemberProfile,
   PortalNotification,
   SupportTicket,
 } from '../types/banking';
+import { PageId } from '../types/routes';
 
 interface NotificationsViewProps {
   notifications: PortalNotification[];
@@ -67,85 +77,92 @@ export function NotificationsView({
       </div>
 
       <div className="bg-card p-6 rounded-xl shadow-sm border border-border">
-        <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-border">
-            <thead className="bg-muted">
-              <tr>
-                <th
-                  scope="col"
-                  className="px-6 py-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider"
-                >
-                  Status
-                </th>
-                <th
-                  scope="col"
-                  className="px-6 py-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider"
-                >
-                  Title
-                </th>
-                <th
-                  scope="col"
-                  className="px-6 py-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider"
-                >
-                  Message
-                </th>
-                <th
-                  scope="col"
-                  className="px-6 py-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider"
-                >
-                  Date
-                </th>
-                <th
-                  scope="col"
-                  className="px-6 py-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider"
-                >
-                  Actions
-                </th>
-              </tr>
-            </thead>
-            <tbody className="bg-card divide-y divide-border">
-              {notifications.map((n) => (
-                <tr
-                  key={n.id}
-                  className={n.read ? '' : 'bg-blue-50 dark:bg-blue-900/10 font-medium'}
-                >
-                  <td className="px-6 py-4 whitespace-nowrap">
-                    {n.read ? (
-                      <div className="rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 border-transparent bg-secondary text-secondary-foreground hover:bg-secondary/80 flex items-center gap-1 w-fit">
-                        <CheckCheck className="h-3 w-3" />
-                        Read
-                      </div>
-                    ) : (
-                      <div className="rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 border-transparent bg-primary text-primary-foreground hover:bg-primary/80 flex items-center gap-1 w-fit">
-                        <Bell className="h-3 w-3" />
-                        Unread
-                      </div>
-                    )}
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">{n.title}</td>
-                  <td className="px-6 py-4 text-sm text-muted-foreground">{n.message}</td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm text-muted-foreground">
-                    {n.date}
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap">
-                    {n.read ? (
-                      <span className="text-xs text-muted-foreground">Read</span>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => onMarkRead(n.id)}
-                        className="inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 border border-input bg-background hover:bg-accent hover:text-accent-foreground h-9 rounded-md px-3"
-                      >
-                        <Check className="mr-2 h-4 w-4" />
-                        Mark as Read
-                      </button>
-                    )}
-                  </td>
+        {notifications.length === 0 ? (
+          <div className="py-12 text-center text-sm text-muted-foreground">
+            <Bell className="h-8 w-8 mx-auto mb-2 text-muted-foreground/50" />
+            You have no notifications yet.
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="min-w-full divide-y divide-border">
+              <thead className="bg-muted">
+                <tr>
+                  <th
+                    scope="col"
+                    className="px-6 py-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider"
+                  >
+                    Status
+                  </th>
+                  <th
+                    scope="col"
+                    className="px-6 py-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider"
+                  >
+                    Title
+                  </th>
+                  <th
+                    scope="col"
+                    className="px-6 py-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider"
+                  >
+                    Message
+                  </th>
+                  <th
+                    scope="col"
+                    className="px-6 py-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider"
+                  >
+                    Date
+                  </th>
+                  <th
+                    scope="col"
+                    className="px-6 py-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider"
+                  >
+                    Actions
+                  </th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody className="bg-card divide-y divide-border">
+                {notifications.map((n) => (
+                  <tr
+                    key={n.id}
+                    className={n.read ? '' : 'bg-blue-50 dark:bg-blue-900/10 font-medium'}
+                  >
+                    <td className="px-6 py-4 whitespace-nowrap">
+                      {n.read ? (
+                        <div className="rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors border-transparent bg-secondary text-secondary-foreground flex items-center gap-1 w-fit">
+                          <CheckCheck className="h-3 w-3" />
+                          Read
+                        </div>
+                      ) : (
+                        <div className="rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors border-transparent bg-primary text-primary-foreground flex items-center gap-1 w-fit">
+                          <Bell className="h-3 w-3" />
+                          Unread
+                        </div>
+                      )}
+                    </td>
+                    <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">{n.title}</td>
+                    <td className="px-6 py-4 text-sm text-muted-foreground">{n.message}</td>
+                    <td className="px-6 py-4 whitespace-nowrap text-sm text-muted-foreground">
+                      {n.date}
+                    </td>
+                    <td className="px-6 py-4 whitespace-nowrap">
+                      {n.read ? (
+                        <span className="text-xs text-muted-foreground">Read</span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => onMarkRead(n.id)}
+                          className="inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-medium ring-offset-background transition-colors border border-input bg-background hover:bg-accent hover:text-accent-foreground h-9 rounded-md px-3"
+                        >
+                          <Check className="mr-2 h-4 w-4" />
+                          Mark as Read
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -184,12 +201,19 @@ export function ProfileView({
   const [pwdError, setPwdError] = useState<string | null>(null);
   const [pwdSaving, setPwdSaving] = useState(false);
 
+  // Transfer PIN state
+  const [currentPin, setCurrentPin] = useState('');
+  const [newPin, setNewPin] = useState('');
+  const [confirmPin, setConfirmPin] = useState('');
+  const [pinMessage, setPinMessage] = useState<string | null>(null);
+  const [pinError, setPinError] = useState<string | null>(null);
+
   const hasMinLen = newPwd.length >= 8;
   const hasNumber = /\d/.test(newPwd);
   const pwdsMatch = newPwd.length > 0 && newPwd === confirmPwd;
   const canUpdatePwd = Boolean(currentPwd) && hasMinLen && hasNumber && pwdsMatch && !pwdSaving;
 
-  const initialLetter = (profile.fullName || 'D').charAt(0).toUpperCase();
+  const initialLetter = (profile.fullName || 'V').charAt(0).toUpperCase();
 
   const handleSaveProfile = (e: FormEvent) => {
     e.preventDefault();
@@ -230,6 +254,30 @@ export function ProfileView({
     }
   };
 
+  const handleUpdateTransferPin = (e: FormEvent) => {
+    e.preventDefault();
+    setPinError(null);
+    setPinMessage(null);
+    if (profile.transferPin && currentPin.trim() !== profile.transferPin) {
+      setPinError('Current Transfer PIN does not match our records.');
+      return;
+    }
+    if (!/^\d{4,6}$/.test(newPin.trim())) {
+      setPinError('New Transfer PIN must be 4 to 6 numeric digits.');
+      return;
+    }
+    if (newPin.trim() !== confirmPin.trim()) {
+      setPinError('New Transfer PIN and confirmation do not match.');
+      return;
+    }
+    onUpdateProfile({ transferPin: newPin.trim() });
+    setCurrentPin('');
+    setNewPin('');
+    setConfirmPin('');
+    setPinMessage('Your Transfer Authorization PIN has been updated.');
+    setTimeout(() => setPinMessage(null), 4000);
+  };
+
   return (
     <div className="max-w-5xl mx-auto space-y-6 pb-12 pt-14 md:pt-0">
       <div className="rounded-lg bg-card text-card-foreground border shadow-sm overflow-hidden">
@@ -245,7 +293,7 @@ export function ProfileView({
               <div className="space-y-1">
                 <div className="flex items-center gap-2 justify-center sm:justify-start flex-wrap">
                   <h1 className="text-2xl font-bold tracking-tight">{profile.fullName}</h1>
-                  <div className="inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950 dark:text-emerald-300">
+                  <div className="inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950 dark:text-emerald-300">
                     Active Client
                   </div>
                 </div>
@@ -259,7 +307,7 @@ export function ProfileView({
             <button
               type="button"
               onClick={onLogout}
-              className="inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 border bg-background hover:text-accent-foreground h-9 rounded-md px-3 text-red-600 border-red-200 hover:bg-red-50 dark:hover:bg-red-950/40"
+              className="inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-medium border bg-background h-9 rounded-md px-3 text-red-600 border-red-200 hover:bg-red-50 dark:hover:bg-red-950/40"
             >
               <LogOut className="h-4 w-4 mr-2" />
               Sign Out
@@ -279,7 +327,7 @@ export function ProfileView({
             role="tab"
             aria-selected={activeTab === 'profile'}
             onClick={() => setActiveTab('profile')}
-            className={`justify-center whitespace-nowrap rounded-sm py-1.5 font-medium ring-offset-background transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 flex items-center gap-1 text-xs sm:text-sm px-1 sm:px-3 ${
+            className={`justify-center whitespace-nowrap rounded-sm py-1.5 font-medium transition-all flex items-center gap-1 text-xs sm:text-sm px-1 sm:px-3 ${
               activeTab === 'profile' ? 'bg-background text-foreground shadow-sm' : ''
             }`}
           >
@@ -293,12 +341,12 @@ export function ProfileView({
             role="tab"
             aria-selected={activeTab === 'security'}
             onClick={() => setActiveTab('security')}
-            className={`justify-center whitespace-nowrap rounded-sm py-1.5 font-medium ring-offset-background transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 flex items-center gap-1 text-xs sm:text-sm px-1 sm:px-3 ${
+            className={`justify-center whitespace-nowrap rounded-sm py-1.5 font-medium transition-all flex items-center gap-1 text-xs sm:text-sm px-1 sm:px-3 ${
               activeTab === 'security' ? 'bg-background text-foreground shadow-sm' : ''
             }`}
           >
             <Shield className="h-4 w-4 flex-shrink-0" />
-            <span className="hidden sm:inline">Security &amp; Password</span>
+            <span className="hidden sm:inline">Security &amp; PIN</span>
             <span className="sm:hidden">Security</span>
           </button>
 
@@ -307,7 +355,7 @@ export function ProfileView({
             role="tab"
             aria-selected={activeTab === 'accounts'}
             onClick={() => setActiveTab('accounts')}
-            className={`justify-center whitespace-nowrap rounded-sm py-1.5 font-medium ring-offset-background transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 flex items-center gap-1 text-xs sm:text-sm px-1 sm:px-3 ${
+            className={`justify-center whitespace-nowrap rounded-sm py-1.5 font-medium transition-all flex items-center gap-1 text-xs sm:text-sm px-1 sm:px-3 ${
               activeTab === 'accounts' ? 'bg-background text-foreground shadow-sm' : ''
             }`}
           >
@@ -338,7 +386,7 @@ export function ProfileView({
                       setDob(profile.dateOfBirth);
                       setIsEditing(true);
                     }}
-                    className="inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 border border-input bg-background hover:bg-accent hover:text-accent-foreground h-9 rounded-md px-3"
+                    className="inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-medium border border-input bg-background hover:bg-accent hover:text-accent-foreground h-9 rounded-md px-3"
                   >
                     Edit Profile
                   </button>
@@ -361,6 +409,12 @@ export function ProfileView({
                       <span className="font-semibold text-foreground">{profile.fullName}</span>
                     </div>
                     <div className="space-y-1 p-3 rounded-lg bg-muted/30">
+                      <span className="text-xs text-muted-foreground block">Client Number</span>
+                      <span className="font-semibold font-mono text-foreground">
+                        {profile.clientNumber}
+                      </span>
+                    </div>
+                    <div className="space-y-1 p-3 rounded-lg bg-muted/30">
                       <span className="text-xs text-muted-foreground block">Phone Number</span>
                       <span className="font-semibold text-foreground">
                         {profile.phone || 'Not set'}
@@ -376,7 +430,9 @@ export function ProfileView({
                     </div>
                     <div className="space-y-1 p-3 rounded-lg bg-muted/30">
                       <span className="text-xs text-muted-foreground block">Date of Birth</span>
-                      <span className="font-semibold text-foreground">{profile.dateOfBirth}</span>
+                      <span className="font-semibold text-foreground">
+                        {profile.dateOfBirth || 'Not set'}
+                      </span>
                     </div>
                   </div>
                 ) : (
@@ -454,7 +510,7 @@ export function ProfileView({
         {activeTab === 'security' && (
           <div role="tabpanel" className="mt-2 space-y-6">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-              <div className="lg:col-span-7">
+              <div className="lg:col-span-7 space-y-6">
                 <div className="rounded-lg border bg-card text-card-foreground shadow-sm">
                   <div className="flex flex-col space-y-1.5 p-6">
                     <div className="flex items-center gap-2">
@@ -486,7 +542,7 @@ export function ProfileView({
                         </label>
                         <div className="relative">
                           <input
-                            className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-base ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 md:text-sm pr-10"
+                            className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-base md:text-sm pr-10"
                             placeholder="Enter current password"
                             required
                             type={showCurrent ? 'text' : 'password'}
@@ -513,7 +569,7 @@ export function ProfileView({
                         </label>
                         <div className="relative">
                           <input
-                            className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-base ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 md:text-sm pr-10"
+                            className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-base md:text-sm pr-10"
                             placeholder="At least 8 characters"
                             required
                             type={showNew ? 'text' : 'password'}
@@ -540,7 +596,7 @@ export function ProfileView({
                         </label>
                         <div className="relative">
                           <input
-                            className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-base ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 md:text-sm pr-10"
+                            className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-base md:text-sm pr-10"
                             placeholder="Re-enter new password"
                             required
                             type={showConfirm ? 'text' : 'password'}
@@ -595,11 +651,95 @@ export function ProfileView({
                       </div>
 
                       <button
-                        className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 h-10 px-4 w-full bg-emerald-600 hover:bg-emerald-700 text-white font-medium py-2.5"
+                        className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm h-10 px-4 w-full bg-emerald-600 hover:bg-emerald-700 text-white font-medium py-2.5 disabled:opacity-50"
                         type="submit"
                         disabled={!canUpdatePwd}
                       >
                         Update Password
+                      </button>
+                    </form>
+                  </div>
+                </div>
+
+                {/* Transfer Authorization PIN Card */}
+                <div className="rounded-lg border bg-card text-card-foreground shadow-sm">
+                  <div className="flex flex-col space-y-1.5 p-6">
+                    <div className="flex items-center gap-2">
+                      <Lock className="h-5 w-5 text-emerald-600" />
+                      <div className="text-xl font-semibold leading-none tracking-tight">
+                        Transfer Authorization PIN
+                      </div>
+                    </div>
+                    <div className="text-sm text-muted-foreground">
+                      Your 4–6 digit PIN is required to authorize international and high-value wire
+                      transfers.
+                    </div>
+                  </div>
+                  <div className="p-6 pt-0">
+                    {pinMessage && (
+                      <div className="mb-4 rounded-md border border-emerald-200 bg-emerald-50 dark:bg-emerald-950/40 dark:border-emerald-800 px-3 py-2 text-sm text-emerald-700 dark:text-emerald-300">
+                        {pinMessage}
+                      </div>
+                    )}
+                    {pinError && (
+                      <div className="mb-4 rounded-md border border-red-200 bg-red-50 dark:bg-red-900/20 dark:border-red-800 px-3 py-2 text-sm text-red-700 dark:text-red-300">
+                        {pinError}
+                      </div>
+                    )}
+                    <form onSubmit={handleUpdateTransferPin} className="space-y-4">
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div className="space-y-1.5">
+                          <label className="text-xs font-semibold uppercase text-muted-foreground">
+                            Current PIN
+                          </label>
+                          <input
+                            type="password"
+                            inputMode="numeric"
+                            maxLength={6}
+                            required
+                            value={currentPin}
+                            onChange={(e) => setCurrentPin(e.target.value.replace(/\D/g, ''))}
+                            placeholder="••••"
+                            className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm font-mono"
+                          />
+                        </div>
+                        <div className="space-y-1.5">
+                          <label className="text-xs font-semibold uppercase text-muted-foreground">
+                            New PIN
+                          </label>
+                          <input
+                            type="password"
+                            inputMode="numeric"
+                            maxLength={6}
+                            required
+                            value={newPin}
+                            onChange={(e) => setNewPin(e.target.value.replace(/\D/g, ''))}
+                            placeholder="4–6 digits"
+                            className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm font-mono"
+                          />
+                        </div>
+                        <div className="space-y-1.5">
+                          <label className="text-xs font-semibold uppercase text-muted-foreground">
+                            Confirm PIN
+                          </label>
+                          <input
+                            type="password"
+                            inputMode="numeric"
+                            maxLength={6}
+                            required
+                            value={confirmPin}
+                            onChange={(e) => setConfirmPin(e.target.value.replace(/\D/g, ''))}
+                            placeholder="Re-enter PIN"
+                            className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm font-mono"
+                          />
+                        </div>
+                      </div>
+                      <button
+                        type="submit"
+                        className="inline-flex items-center justify-center gap-2 rounded-md text-sm h-10 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-medium"
+                      >
+                        <ShieldCheck className="h-4 w-4" />
+                        Update Transfer PIN
                       </button>
                     </form>
                   </div>
@@ -625,8 +765,8 @@ export function ProfileView({
                       <div>
                         <h4 className="font-semibold text-foreground">Encrypted Authentication</h4>
                         <p className="text-muted-foreground mt-0.5">
-                          Your credentials are protected with industry-standard bcrypt hash and SSL
-                          transport encryption.
+                          Your credentials are protected with industry-standard password hashing and
+                          256-bit TLS transport encryption.
                         </p>
                       </div>
                     </div>
@@ -634,10 +774,10 @@ export function ProfileView({
                     <div className="flex items-start gap-3 p-3 rounded-lg border bg-card">
                       <CheckCircle className="h-5 w-5 text-emerald-600 flex-shrink-0 mt-0.5" />
                       <div>
-                        <h4 className="font-semibold text-foreground">Security Email Alerts</h4>
+                        <h4 className="font-semibold text-foreground">Security Activity Alerts</h4>
                         <p className="text-muted-foreground mt-0.5">
-                          Whenever your password or profile credentials change, automated
-                          notifications are immediately dispatched to your verified email.
+                          Real-time alerts are delivered to your portal whenever deposits, wires,
+                          card actions, or account status changes occur.
                         </p>
                       </div>
                     </div>
@@ -647,8 +787,8 @@ export function ProfileView({
                       <div>
                         <h4 className="font-semibold text-foreground">Transfer PIN Protection</h4>
                         <p className="text-muted-foreground mt-0.5">
-                          High-value wire transfers and withdrawals require secondary PIN
-                          authorization.
+                          Active ({profile.transferPin ? 'Configured' : 'Set PIN'}). Required for
+                          wire transfers and high-value disbursements.
                         </p>
                       </div>
                     </div>
@@ -667,7 +807,7 @@ export function ProfileView({
                   My Bank Accounts
                 </div>
                 <div className="text-sm text-muted-foreground">
-                  All linked checking, savings, and investment accounts
+                  All linked checking, savings, business, and investment accounts
                 </div>
               </div>
               <div className="p-6 pt-0">
@@ -675,17 +815,17 @@ export function ProfileView({
                   <div className="relative w-full overflow-auto">
                     <table className="w-full caption-bottom text-sm">
                       <thead className="[&_tr]:border-b">
-                        <tr className="border-b transition-colors hover:bg-muted/50 data-[state=selected]:bg-muted">
-                          <th className="h-12 px-4 text-left align-middle font-medium text-muted-foreground [&:has([role=checkbox])]:pr-0">
-                            Account ID
+                        <tr className="border-b transition-colors hover:bg-muted/50">
+                          <th className="h-12 px-4 text-left align-middle font-medium text-muted-foreground">
+                            Account
                           </th>
-                          <th className="h-12 px-4 text-left align-middle font-medium text-muted-foreground [&:has([role=checkbox])]:pr-0">
-                            Type
-                          </th>
-                          <th className="h-12 px-4 text-left align-middle font-medium text-muted-foreground [&:has([role=checkbox])]:pr-0">
+                          <th className="h-12 px-4 text-left align-middle font-medium text-muted-foreground">
                             Account Number
                           </th>
-                          <th className="h-12 px-4 align-middle font-medium text-muted-foreground [&:has([role=checkbox])]:pr-0 text-right">
+                          <th className="h-12 px-4 text-left align-middle font-medium text-muted-foreground">
+                            Status
+                          </th>
+                          <th className="h-12 px-4 align-middle font-medium text-muted-foreground text-right">
                             Current Balance
                           </th>
                         </tr>
@@ -694,18 +834,32 @@ export function ProfileView({
                         {accounts.map((acc) => (
                           <tr
                             key={acc.id}
-                            className="border-b transition-colors hover:bg-muted/50 data-[state=selected]:bg-muted"
+                            className="border-b transition-colors hover:bg-muted/50"
                           >
-                            <td className="p-4 align-middle [&:has([role=checkbox])]:pr-0 font-medium">
-                              #{acc.id}
+                            <td className="p-4 align-middle font-medium">
+                              <div>{acc.name}</div>
+                              <div className="text-xs text-muted-foreground">{acc.type}</div>
                             </td>
-                            <td className="p-4 align-middle [&:has([role=checkbox])]:pr-0">
-                              {acc.type}
-                            </td>
-                            <td className="p-4 align-middle [&:has([role=checkbox])]:pr-0 font-mono">
+                            <td className="p-4 align-middle font-mono">
                               •••• {acc.accountNumber.slice(-4)}
                             </td>
-                            <td className="p-4 align-middle [&:has([role=checkbox])]:pr-0 text-right font-semibold text-emerald-700 dark:text-emerald-400">
+                            <td className="p-4 align-middle">
+                              <span
+                                className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                                  acc.status === 'Frozen'
+                                    ? 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400'
+                                    : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400'
+                                }`}
+                              >
+                                {acc.status}
+                              </span>
+                              {acc.status === 'Frozen' && acc.freezeReason && (
+                                <p className="text-xs text-red-600 dark:text-red-400 mt-1">
+                                  {acc.freezeReason}
+                                </p>
+                              )}
+                            </td>
+                            <td className="p-4 align-middle text-right font-semibold text-emerald-700 dark:text-emerald-400">
                               {formatCurrency(acc.balance)}
                             </td>
                           </tr>
@@ -725,7 +879,10 @@ export function ProfileView({
 
 interface SupportViewProps {
   profile: MemberProfile;
+  accounts: BankAccount[];
+  transactions: BankTransaction[];
   tickets: SupportTicket[];
+  onNavigate?: (page: PageId) => void;
   onSubmitTicket: (payload: {
     name: string;
     email: string;
@@ -734,106 +891,488 @@ interface SupportViewProps {
     priority: 'Normal' | 'Urgent';
     subject: string;
     message: string;
-  }) => void;
+  }) => string | void;
 }
 
-const FAQS = [
+interface HelpFaqItem {
+  category:
+    | 'Deposits & Pending'
+    | 'Transfers & Wires'
+    | 'Cards'
+    | 'Security & PIN'
+    | 'Accounts & Compliance';
+  q: string;
+  a: string;
+}
+
+const FAQ_CATEGORIES = [
+  'All',
+  'Deposits & Pending',
+  'Transfers & Wires',
+  'Cards',
+  'Security & PIN',
+  'Accounts & Compliance',
+] as const;
+
+const FAQS: HelpFaqItem[] = [
   {
-    q: 'How long does an international wire transfer take?',
-    a: 'International SWIFT wire transfers typically clear within 1 to 3 business days depending on intermediary correspondent banks and currency corridors.',
+    category: 'Deposits & Pending',
+    q: 'Why is my deposit, withdrawal, or wire transfer showing as Pending?',
+    a: 'All incoming deposits (Bank Wire, ACH, Check, and Crypto) as well as external withdrawals, bill payments, and international wires undergo standard clearing and settlement verification before posting to your available balance. You can monitor live status updates on the Pending page.',
   },
   {
-    q: 'How can I update my account password or security settings?',
-    a: 'Navigate to Profile in the sidebar, select the Security & Password tab, and enter your current password along with your new credentials.',
+    category: 'Deposits & Pending',
+    q: 'Where do I find my account number, IBAN, routing number, and SWIFT code?',
+    a: 'Open the Deposit page from the sidebar to view and copy your live Account Number, ABA Routing Number (251480576), IBAN, and SWIFT/BIC code (VLTGUS33), or select any active crypto deposit wallet listed there.',
   },
   {
-    q: 'What should I do if my debit card is lost or stolen?',
-    a: 'Open the Cards page to freeze your card immediately, then submit an Urgent inquiry below or call our 24/7 phone banking team.',
+    category: 'Deposits & Pending',
+    q: 'What if a transaction is declined?',
+    a: 'If a deposit, withdrawal, or transfer is declined during clearing, the exact decline reason is displayed directly alongside the transaction in your Dashboard, Transaction History, and Notifications. Submit a case below if you would like a specialist to review it.',
   },
   {
-    q: 'Why is my transfer or deposit pending?',
-    a: 'High-value transfers and wire transfers remain pending until secondary Transfer PIN verification is completed on the Pending page.',
+    category: 'Transfers & Wires',
+    q: 'How long does an international SWIFT wire transfer take?',
+    a: 'Domestic wires typically settle on the same business day, while international SWIFT transfers generally clear within 1 to 3 business days depending on intermediary correspondent banks and destination currency corridors.',
   },
   {
+    category: 'Transfers & Wires',
+    q: 'How do I dispute a transaction or trace a missing wire?',
+    a: 'Use the "Dispute a Transaction" or "Deposit & Wire Trace" quick action above to attach the specific transaction ID and reference number directly to an Urgent case for our Disputes & Settlements desk.',
+  },
+  {
+    category: 'Cards',
+    q: 'How long does a virtual Visa or Mastercard application take?',
+    a: 'New virtual card applications appear immediately on your Cards page with a Pending status while card issuance and risk screening complete. Once activated, you can reveal card details or freeze/unfreeze the card anytime.',
+  },
+  {
+    category: 'Cards',
+    q: 'What should I do if my card is compromised or shows unauthorized charges?',
+    a: 'Open the Cards page immediately and click Freeze Card to block all new transactions. Then use the "Report Fraud / Lost Card" shortcut above or call our 24/7 Fraud Desk at +1 (656) 587-7247.',
+  },
+  {
+    category: 'Security & PIN',
+    q: 'How do I update my password or Transfer Authorization PIN?',
+    a: 'Open Profile in the sidebar and select the Security & PIN tab. From there you can change your login password and update your 4–6 digit Transfer Authorization PIN at any time.',
+  },
+  {
+    category: 'Accounts & Compliance',
+    q: 'Why is one of my accounts frozen, and how do I restore access?',
+    a: 'Accounts may be temporarily frozen for security protection or compliance review. The exact reason is displayed on your Dashboard and Accounts page. Click "Submit Account Review Appeal" in this Help Center to request reactivation.',
+  },
+  {
+    category: 'Accounts & Compliance',
     q: 'How do I complete KYC (Identity) verification?',
-    a: 'Visit the KYC Verification section from the sidebar to upload the front and back of your government-issued ID and confirm your residential address.',
+    a: 'Navigate to KYC Verification in the sidebar, enter your residential details, and upload clear images of the front and back of your government-issued photo ID.',
   },
 ];
 
-export function SupportView({ profile, tickets, onSubmitTicket }: SupportViewProps) {
+export function SupportView({
+  profile,
+  accounts,
+  transactions,
+  tickets,
+  onNavigate,
+  onSubmitTicket,
+}: SupportViewProps) {
+  const formRef = useRef<HTMLDivElement | null>(null);
+
+  const [searchQuery, setSearchQuery] = useState('');
+  const [faqCategory, setFaqCategory] = useState<(typeof FAQ_CATEGORIES)[number]>('All');
+  const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+  // Ticket Form state
   const [name, setName] = useState(profile.fullName);
   const [email, setEmail] = useState(profile.email);
   const [phone, setPhone] = useState(profile.phone);
   const [category, setCategory] = useState('General Inquiry');
   const [priority, setPriority] = useState<'Normal' | 'Urgent'>('Normal');
+  const [relatedTxId, setRelatedTxId] = useState('');
   const [subject, setSubject] = useState('');
   const [message, setMessage] = useState('');
-  const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(null);
+  const [submittedRef, setSubmittedRef] = useState<string | null>(null);
+
+  // Ticket Tracker state
+  const [ticketFilter, setTicketFilter] = useState<'ALL' | 'Open' | 'In Review' | 'Resolved'>(
+    'ALL'
+  );
+  const [expandedTicketId, setExpandedTicketId] = useState<string | null>(tickets[0]?.id ?? null);
+
+  const frozenAccounts = accounts.filter((a) => a.status === 'Frozen');
+  const primaryAccount = accounts[0];
+
+  const handleCopy = (key: string, value: string) => {
+    try {
+      void navigator.clipboard?.writeText(value);
+    } catch {
+      // Ignore clipboard failures in restricted environments
+    }
+    setCopiedKey(key);
+    setTimeout(() => setCopiedKey(null), 1800);
+  };
+
+  const prefillCase = (opts: {
+    category: string;
+    priority: 'Normal' | 'Urgent';
+    subject: string;
+    message: string;
+  }) => {
+    setCategory(opts.category);
+    setPriority(opts.priority);
+    setSubject(opts.subject);
+    setMessage(opts.message);
+    setSubmittedRef(null);
+    formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  const handleSelectRelatedTx = (txId: string) => {
+    setRelatedTxId(txId);
+    const tx = transactions.find((t) => t.id === txId);
+    if (!tx) return;
+    const summaryLine = `Transaction ${tx.id} (${tx.reference || 'No Ref'}) · ${tx.description} · ${formatCurrency(Math.abs(tx.amount))} · ${tx.date} · Status: ${tx.status}`;
+    setMessage((prev) =>
+      prev.includes(tx.id) ? prev : `${summaryLine}\n\nDetails: ${prev}`.trim()
+    );
+  };
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     if (!subject.trim() || !message.trim()) return;
-    onSubmitTicket({
+    const selectedTx = relatedTxId ? transactions.find((t) => t.id === relatedTxId) : undefined;
+    const enrichedMessage =
+      selectedTx && !message.includes(selectedTx.id)
+        ? `[Related Tx: ${selectedTx.id} | ${formatCurrency(Math.abs(selectedTx.amount))} | ${selectedTx.date}]\n${message.trim()}`
+        : message.trim();
+
+    const createdId = onSubmitTicket({
       name: name.trim() || profile.fullName,
       email: email.trim() || profile.email,
       phone: phone.trim(),
       category,
       priority,
       subject: subject.trim(),
-      message: message.trim(),
+      message: enrichedMessage,
     });
+    setSubmittedRef(typeof createdId === 'string' ? createdId : 'Submitted');
     setSubject('');
     setMessage('');
+    setRelatedTxId('');
+    setPriority('Normal');
   };
 
+  const filteredFaqs = FAQS.filter((item) => {
+    if (faqCategory !== 'All' && item.category !== faqCategory) return false;
+    if (!searchQuery.trim()) return true;
+    const q = searchQuery.toLowerCase();
+    return (
+      item.q.toLowerCase().includes(q) ||
+      item.a.toLowerCase().includes(q) ||
+      item.category.toLowerCase().includes(q)
+    );
+  });
+
+  const filteredTickets = tickets.filter((t) =>
+    ticketFilter === 'ALL' ? true : t.status === ticketFilter
+  );
+
   const inputCls =
-    'flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-base ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 md:text-sm';
+    'flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-base ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 md:text-sm';
   const selectCls =
-    'flex h-10 w-full items-center justify-between rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50';
+    'flex h-10 w-full items-center justify-between rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2';
 
   return (
-    <div className="space-y-8 pb-12 max-w-6xl mx-auto">
-      <div className="rounded-2xl bg-gradient-to-r from-emerald-600 via-teal-700 to-cyan-800 p-8 text-white shadow-xl">
-        <div className="max-w-2xl">
+    <div className="space-y-8 pb-12 max-w-6xl mx-auto pt-14 md:pt-0">
+      {/* Hero Banner with Live Help Search */}
+      <div className="rounded-2xl bg-gradient-to-r from-emerald-600 via-teal-700 to-cyan-800 p-6 sm:p-8 text-white shadow-xl">
+        <div className="max-w-3xl">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 backdrop-blur-sm text-xs font-semibold uppercase tracking-wider mb-3">
             <Headphones className="h-3.5 w-3.5" />
-            24/7 Dedicated Support
+            24/7 Private Client Support &amp; Resolution Desk
           </div>
           <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight">
             Help &amp; Support Center
           </h1>
           <p className="mt-2 text-emerald-100 text-sm sm:text-base leading-relaxed">
-            Have questions about your accounts, wire transfers, cards, or security? Submit an
-            inquiry below or reach our concierge team directly.
+            Search banking guides, dispute a transaction, trace a wire or deposit, appeal an
+            account restriction, or track open support cases with Valtier Client Concierge.
           </p>
+
+          <div className="mt-4 relative max-w-xl">
+            <Search className="h-4 w-4 text-gray-500 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search routing number, pending deposits, disputes, cards, frozen account..."
+              className="w-full h-11 pl-10 pr-4 rounded-xl bg-white text-gray-900 placeholder:text-muted-foreground text-sm shadow-md focus:outline-none"
+            />
+          </div>
         </div>
       </div>
 
+      {/* Auto-detected Frozen Account Alert */}
+      {frozenAccounts.length > 0 && (
+        <div className="rounded-xl border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/20 p-5 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <div className="w-10 h-10 rounded-xl bg-red-100 dark:bg-red-900/30 flex items-center justify-center shrink-0 text-red-600 dark:text-red-400">
+              <AlertTriangle className="h-5 w-5" />
+            </div>
+            <div>
+              <h3 className="font-semibold text-red-800 dark:text-red-300 text-sm">
+                Account Restriction Notice ({frozenAccounts.length}{' '}
+                {frozenAccounts.length === 1 ? 'Account' : 'Accounts'} Frozen)
+              </h3>
+              {frozenAccounts.map((acc) => (
+                <p key={acc.id} className="text-xs text-red-700 dark:text-red-300 mt-1">
+                  <span className="font-semibold">
+                    {acc.name} ({acc.maskedNumber}):
+                  </span>{' '}
+                  {acc.freezeReason || 'Temporarily restricted pending security verification.'}
+                </p>
+              ))}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              const summary = frozenAccounts
+                .map(
+                  (a) =>
+                    `${a.name} (${a.maskedNumber})${a.freezeReason ? ` — Reason: ${a.freezeReason}` : ''}`
+                )
+                .join('; ');
+              prefillCase({
+                category: 'Account Status & Freeze Appeal',
+                priority: 'Urgent',
+                subject: `Account Reactivation Review — ${frozenAccounts[0].name} (${frozenAccounts[0].maskedNumber})`,
+                message: `I am requesting a compliance review to lift the restriction on my account(s): ${summary}.\n\nAdditional verification details: `,
+              });
+            }}
+            className="inline-flex items-center justify-center gap-2 rounded-lg bg-destructive hover:bg-destructive/90 text-destructive-foreground text-xs font-semibold h-9 px-4 shrink-0"
+          >
+            Submit Account Review Appeal
+            <ArrowRight className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+
+      {/* Banking Quick Reference Bar */}
+      <div className="rounded-xl border bg-card text-card-foreground shadow-sm p-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+          <div className="flex items-center gap-2">
+            <Building className="h-4 w-4 text-emerald-600" />
+            <h2 className="text-sm font-semibold">Banking Reference &amp; Wire Codes</h2>
+          </div>
+          <span className="text-xs text-muted-foreground">
+            Click any value to copy for deposits or support verification
+          </span>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
+          {[
+            { key: 'routing', label: 'ABA Routing Number', value: VALTIER_ROUTING_NUMBER },
+            { key: 'swift', label: 'SWIFT / BIC Code', value: VALTIER_SWIFT },
+            { key: 'client', label: 'Client Number', value: profile.clientNumber },
+            {
+              key: 'account',
+              label: primaryAccount ? `${primaryAccount.name} Account` : 'Primary Account',
+              value: primaryAccount ? primaryAccount.maskedNumber : 'Active',
+              copyValue: primaryAccount ? primaryAccount.accountNumber : profile.clientNumber,
+            },
+          ].map((item) => {
+            const toCopy = 'copyValue' in item && item.copyValue ? item.copyValue : item.value;
+            const isCopied = copiedKey === item.key;
+            return (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => handleCopy(item.key, toCopy)}
+                className="text-left p-3 rounded-lg border bg-muted/30 hover:bg-muted/50 transition-colors flex items-center justify-between gap-2"
+              >
+                <div className="min-w-0">
+                  <div className="text-[11px] text-muted-foreground">{item.label}</div>
+                  <div className="text-sm font-mono font-semibold text-foreground truncate">
+                    {item.value}
+                  </div>
+                </div>
+                {isCopied ? (
+                  <Check className="h-4 w-4 text-emerald-600 shrink-0" />
+                ) : (
+                  <Copy className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Self-Service & One-Click Banking Resolution Actions */}
+      <div>
+        <div className="mb-3">
+          <h2 className="text-lg font-bold">Quick Banking Assistance</h2>
+          <p className="text-xs text-muted-foreground">
+            Choose a common request to resolve immediately or pre-fill a prioritized support case.
+          </p>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <button
+            type="button"
+            onClick={() =>
+              prefillCase({
+                category: 'Transaction Dispute',
+                priority: 'Urgent',
+                subject: 'Transaction Dispute / Unauthorized Charge Review',
+                message:
+                  'Please review the selected transaction below. I would like to initiate a formal dispute and receive an update on resolution timelines.',
+              })
+            }
+            className="text-left rounded-xl border bg-card hover:shadow-md transition-all p-4 flex items-start gap-3"
+          >
+            <div className="w-10 h-10 rounded-lg bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-400 flex items-center justify-center shrink-0">
+              <AlertTriangle className="h-5 w-5" />
+            </div>
+            <div>
+              <div className="font-semibold text-sm text-foreground">Dispute a Transaction</div>
+              <p className="text-xs text-muted-foreground mt-1">
+                Challenge an unfamiliar, duplicate, or declined charge with transaction ID attached.
+              </p>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() =>
+              prefillCase({
+                category: 'Fraud & Security',
+                priority: 'Urgent',
+                subject: 'Urgent Security Alert — Card / Account Protection',
+                message:
+                  'I suspect unauthorized activity or need immediate protection on my card/account. Please contact me with priority verification.',
+              })
+            }
+            className="text-left rounded-xl border bg-card hover:shadow-md transition-all p-4 flex items-start gap-3"
+          >
+            <div className="w-10 h-10 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+              <Shield className="h-5 w-5" />
+            </div>
+            <div>
+              <div className="font-semibold text-sm text-foreground">
+                Report Fraud or Lost Card
+              </div>
+              <p className="text-xs text-muted-foreground mt-1">
+                Escalate directly to our 24/7 Fraud Response Desk (under 2-hour urgent SLA).
+              </p>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() =>
+              prefillCase({
+                category: 'Deposit & Wire Trace',
+                priority: 'Normal',
+                subject: 'Deposit / Wire Settlement Trace Request',
+                message:
+                  'Please provide a settlement trace update for my pending deposit or wire transfer. Sender / Reference details: ',
+              })
+            }
+            className="text-left rounded-xl border bg-card hover:shadow-md transition-all p-4 flex items-start gap-3"
+          >
+            <div className="w-10 h-10 rounded-lg bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+              <FileText className="h-5 w-5" />
+            </div>
+            <div>
+              <div className="font-semibold text-sm text-foreground">Trace a Deposit or Wire</div>
+              <p className="text-xs text-muted-foreground mt-1">
+                Request Fedwire / SWIFT trace confirmation or clearing status on a pending item.
+              </p>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onNavigate?.('cards')}
+            className="text-left rounded-xl border bg-card hover:shadow-md transition-all p-4 flex items-start gap-3"
+          >
+            <div className="w-10 h-10 rounded-lg bg-purple-100 dark:bg-purple-900/30 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0">
+              <CreditCard className="h-5 w-5" />
+            </div>
+            <div>
+              <div className="font-semibold text-sm text-foreground">Freeze or Manage Cards</div>
+              <p className="text-xs text-muted-foreground mt-1">
+                Instantly freeze an active virtual card or check pending card application status.
+              </p>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onNavigate?.('profile')}
+            className="text-left rounded-xl border bg-card hover:shadow-md transition-all p-4 flex items-start gap-3"
+          >
+            <div className="w-10 h-10 rounded-lg bg-emerald-100 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+              <KeyRound className="h-5 w-5" />
+            </div>
+            <div>
+              <div className="font-semibold text-sm text-foreground">
+                Reset Password &amp; Transfer PIN
+              </div>
+              <p className="text-xs text-muted-foreground mt-1">
+                Update login credentials or configure your 4–6 digit Wire Transfer PIN.
+              </p>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onNavigate?.('kyc')}
+            className="text-left rounded-xl border bg-card hover:shadow-md transition-all p-4 flex items-start gap-3"
+          >
+            <div className="w-10 h-10 rounded-lg bg-teal-100 dark:bg-teal-950 text-teal-600 dark:text-teal-400 flex items-center justify-center shrink-0">
+              <ShieldCheck className="h-5 w-5" />
+            </div>
+            <div>
+              <div className="font-semibold text-sm text-foreground">
+                Identity Verification (KYC)
+              </div>
+              <p className="text-xs text-muted-foreground mt-1">
+                Upload government ID documents or check compliance verification status.
+              </p>
+            </div>
+          </button>
+        </div>
+      </div>
+
+      {/* 24/7 Priority Channels */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="rounded-lg border bg-card text-card-foreground shadow-sm hover:shadow-md transition-shadow border-emerald-100 dark:border-emerald-950">
-          <div className="p-6 pt-6 flex items-start gap-4">
+        <div className="rounded-lg border bg-card text-card-foreground shadow-sm border-emerald-100 dark:border-emerald-950">
+          <div className="p-6 flex items-start gap-4">
             <div className="w-12 h-12 rounded-xl bg-emerald-100 dark:bg-emerald-950 flex items-center justify-center flex-shrink-0 text-emerald-600 dark:text-emerald-400">
               <Phone className="h-6 w-6" />
             </div>
             <div>
-              <h3 className="font-semibold text-foreground">Phone Banking</h3>
-              <p className="text-xs text-muted-foreground mt-0.5">Available 24/7 worldwide</p>
+              <h3 className="font-semibold text-foreground">24/7 Phone &amp; Fraud Desk</h3>
+              <p className="text-xs text-muted-foreground mt-0.5">Global direct lines</p>
               <div className="mt-2 text-sm font-medium text-emerald-700 dark:text-emerald-400 space-y-0.5">
-                <div>+1 (656) 587-7247</div>
-                <div>+44 7882 752978</div>
+                <a href="tel:+16565877247" className="block hover:underline">
+                  +1 (656) 587-7247
+                </a>
+                <a href="tel:+447882752978" className="block hover:underline">
+                  +44 7882 752978
+                </a>
               </div>
             </div>
           </div>
         </div>
 
-        <div className="rounded-lg border bg-card text-card-foreground shadow-sm hover:shadow-md transition-shadow border-teal-100 dark:border-teal-950">
-          <div className="p-6 pt-6 flex items-start gap-4">
+        <div className="rounded-lg border bg-card text-card-foreground shadow-sm border-teal-100 dark:border-teal-950">
+          <div className="p-6 flex items-start gap-4">
             <div className="w-12 h-12 rounded-xl bg-teal-100 dark:bg-teal-950 flex items-center justify-center flex-shrink-0 text-teal-600 dark:text-teal-400">
               <Mail className="h-6 w-6" />
             </div>
             <div>
-              <h3 className="font-semibold text-foreground">Direct Email</h3>
-              <p className="text-xs text-muted-foreground mt-0.5">Response within 24 hours</p>
+              <h3 className="font-semibold text-foreground">Concierge &amp; Compliance</h3>
+              <p className="text-xs text-muted-foreground mt-0.5">Verified written support</p>
               <div className="mt-2 text-sm font-medium text-teal-700 dark:text-teal-400 space-y-0.5">
                 <a href="mailto:info@valtierfingroup.com" className="hover:underline block">
                   info@valtierfingroup.com
@@ -849,46 +1388,62 @@ export function SupportView({ profile, tickets, onSubmitTicket }: SupportViewPro
           </div>
         </div>
 
-        <div className="rounded-lg border bg-card text-card-foreground shadow-sm hover:shadow-md transition-shadow border-cyan-100 dark:border-cyan-950">
-          <div className="p-6 pt-6 flex items-start gap-4">
+        <div className="rounded-lg border bg-card text-card-foreground shadow-sm border-cyan-100 dark:border-cyan-950">
+          <div className="p-6 flex items-start gap-4">
             <div className="w-12 h-12 rounded-xl bg-cyan-100 dark:bg-cyan-950 flex items-center justify-center flex-shrink-0 text-cyan-600 dark:text-cyan-400">
               <Clock className="h-6 w-6" />
             </div>
             <div>
-              <h3 className="font-semibold text-foreground">Ticket Response Time</h3>
-              <p className="text-xs text-muted-foreground mt-0.5">In-app notifications</p>
+              <h3 className="font-semibold text-foreground">Service Commitments</h3>
+              <p className="text-xs text-muted-foreground mt-0.5">Tracked with real-time alerts</p>
               <p className="mt-2 text-xs text-muted-foreground leading-relaxed">
-                Tickets submitted below trigger automated admin alerts. Urgent matters are
-                prioritized within 2 hours.
+                Urgent fraud &amp; dispute cases receive priority review within 2 hours. Standard
+                inquiries are answered within 1 business day.
               </p>
             </div>
           </div>
         </div>
       </div>
 
+      {/* Main Two-Column Grid: Case Submission Form + Live Case Tracker & Knowledge Base */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-        <div className="lg:col-span-7">
+        <div ref={formRef} className="lg:col-span-7">
           <div className="rounded-lg border bg-card text-card-foreground shadow-sm">
             <div className="flex flex-col space-y-1.5 p-6">
               <div className="flex items-center gap-2">
                 <MessageSquare className="h-5 w-5 text-emerald-600" />
                 <div className="text-2xl font-semibold leading-none tracking-tight">
-                  Submit an Inquiry or Request
+                  Open a Support Case
                 </div>
               </div>
               <div className="text-sm text-muted-foreground">
-                Fill out the form below. Our support administrators will review your inquiry and
-                update you directly in your dashboard and via email.
+                Submit a secure message to Valtier Client Concierge. Every case is logged with a
+                reference number and updates appear directly in your portal.
               </div>
             </div>
             <div className="p-6 pt-0">
+              {submittedRef && (
+                <div className="mb-4 rounded-lg border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 p-4 text-sm text-emerald-800 dark:text-emerald-300 flex items-start gap-3">
+                  <CheckCircle className="h-5 w-5 text-emerald-600 shrink-0 mt-0.5" />
+                  <div>
+                    <p className="font-semibold">
+                      Support Case {submittedRef} Logged Successfully
+                    </p>
+                    <p className="text-xs mt-1">
+                      Our specialists have received your message. Track status and replies under
+                      &quot;My Support Cases&quot; on the right.
+                    </p>
+                  </div>
+                </div>
+              )}
+
               <form onSubmit={handleSubmit} className="space-y-4">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-1.5">
                     <label className="text-sm font-medium">Your Name</label>
                     <input
                       className={inputCls}
-                      placeholder="e.g. John Doe"
+                      placeholder="Full legal name"
                       required
                       value={name}
                       onChange={(e) => setName(e.target.value)}
@@ -898,7 +1453,7 @@ export function SupportView({ profile, tickets, onSubmitTicket }: SupportViewPro
                     <label className="text-sm font-medium">Email Address</label>
                     <input
                       className={inputCls}
-                      placeholder="e.g. john@example.com"
+                      placeholder="name@example.com"
                       required
                       type="email"
                       value={email}
@@ -920,43 +1475,64 @@ export function SupportView({ profile, tickets, onSubmitTicket }: SupportViewPro
 
                   <div className="space-y-1.5">
                     <label className="text-sm font-medium">Category</label>
-                    <div className="relative">
-                      <select
-                        value={category}
-                        onChange={(e) => setCategory(e.target.value)}
-                        className={selectCls}
-                      >
-                        <option value="General Inquiry">General Inquiry</option>
-                        <option value="Account & Balance">Account &amp; Balance</option>
-                        <option value="Transfers & Wire">Transfers &amp; Wire</option>
-                        <option value="Debit / Virtual Cards">Debit / Virtual Cards</option>
-                        <option value="KYC & Verification">KYC &amp; Verification</option>
-                        <option value="Security & Access">Security &amp; Access</option>
-                        <option value="Deposit Inquiry">Deposit Inquiry</option>
-                      </select>
-                    </div>
+                    <select
+                      value={category}
+                      onChange={(e) => setCategory(e.target.value)}
+                      className={selectCls}
+                    >
+                      <option value="General Inquiry">General Inquiry</option>
+                      <option value="Transaction Dispute">Transaction Dispute</option>
+                      <option value="Fraud & Security">Fraud &amp; Security</option>
+                      <option value="Deposit & Wire Trace">Deposit &amp; Wire Trace</option>
+                      <option value="Account Status & Freeze Appeal">
+                        Account Status &amp; Freeze Appeal
+                      </option>
+                      <option value="Account & Balance">Account &amp; Balance</option>
+                      <option value="Transfers & Wire">Transfers &amp; Wire</option>
+                      <option value="Debit / Virtual Cards">Debit / Virtual Cards</option>
+                      <option value="KYC & Verification">KYC &amp; Verification</option>
+                    </select>
                   </div>
 
                   <div className="space-y-1.5">
                     <label className="text-sm font-medium">Priority</label>
-                    <div className="relative">
-                      <select
-                        value={priority}
-                        onChange={(e) => setPriority(e.target.value as 'Normal' | 'Urgent')}
-                        className={selectCls}
-                      >
-                        <option value="Normal">Normal</option>
-                        <option value="Urgent">Urgent</option>
-                      </select>
-                    </div>
+                    <select
+                      value={priority}
+                      onChange={(e) => setPriority(e.target.value as 'Normal' | 'Urgent')}
+                      className={selectCls}
+                    >
+                      <option value="Normal">Normal</option>
+                      <option value="Urgent">Urgent</option>
+                    </select>
                   </div>
                 </div>
+
+                {transactions.length > 0 && (
+                  <div className="space-y-1.5">
+                    <label className="text-sm font-medium">
+                      Attach Related Transaction (Optional)
+                    </label>
+                    <select
+                      value={relatedTxId}
+                      onChange={(e) => handleSelectRelatedTx(e.target.value)}
+                      className={selectCls}
+                    >
+                      <option value="">None — General Account Inquiry</option>
+                      {transactions.slice(0, 15).map((tx) => (
+                        <option key={tx.id} value={tx.id}>
+                          {tx.dateShort} · {tx.description} ({tx.amount >= 0 ? '+' : '-'}
+                          {formatCurrency(Math.abs(tx.amount))}) [{tx.status}]
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
 
                 <div className="space-y-1.5">
                   <label className="text-sm font-medium">Subject</label>
                   <input
                     className={inputCls}
-                    placeholder="Brief description of your issue or request"
+                    placeholder="Brief summary of your banking request"
                     required
                     value={subject}
                     onChange={(e) => setSubject(e.target.value)}
@@ -966,8 +1542,8 @@ export function SupportView({ profile, tickets, onSubmitTicket }: SupportViewPro
                 <div className="space-y-1.5">
                   <label className="text-sm font-medium">Message / Details</label>
                   <textarea
-                    className="flex min-h-[80px] w-full rounded-md border border-input bg-background px-3 py-2 text-base ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 md:text-sm"
-                    placeholder="Please describe your question or issue in detail. Include any relevant account numbers or reference IDs..."
+                    className="flex min-h-[80px] w-full rounded-md border border-input bg-background px-3 py-2 text-base ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 md:text-sm"
+                    placeholder="Include account details, reference IDs, or dates to help our concierge resolve your case faster..."
                     rows={5}
                     required
                     value={message}
@@ -976,11 +1552,11 @@ export function SupportView({ profile, tickets, onSubmitTicket }: SupportViewPro
                 </div>
 
                 <button
-                  className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 h-10 px-4 w-full bg-emerald-600 hover:bg-emerald-700 text-white font-medium py-2.5"
+                  className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm h-10 px-4 w-full bg-emerald-600 hover:bg-emerald-700 text-white font-medium py-2.5"
                   type="submit"
                 >
                   <Send className="mr-2 h-4 w-4" />
-                  Submit Inquiry
+                  Submit Support Case
                 </button>
               </form>
             </div>
@@ -988,86 +1564,177 @@ export function SupportView({ profile, tickets, onSubmitTicket }: SupportViewPro
         </div>
 
         <div className="lg:col-span-5 space-y-6">
+          {/* Live Support Cases Tracker */}
           <div className="rounded-lg border bg-card text-card-foreground shadow-sm">
             <div className="flex flex-col space-y-1.5 p-6 pb-3">
               <div className="flex items-center justify-between">
-                <div className="font-semibold tracking-tight text-lg">My Submitted Inquiries</div>
-                <div className="inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 border-transparent bg-secondary text-secondary-foreground hover:bg-secondary/80">
+                <div className="font-semibold tracking-tight text-lg">My Support Cases</div>
+                <div className="inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold border-transparent bg-secondary text-secondary-foreground">
                   {tickets.length}
                 </div>
               </div>
               <div className="text-muted-foreground text-xs">
-                Track status and replies from administration
+                Live case history and responses from Valtier Client Concierge
               </div>
+              {tickets.length > 0 && (
+                <div className="flex flex-wrap gap-1.5 pt-2">
+                  {(['ALL', 'Open', 'In Review', 'Resolved'] as const).map((statusTab) => (
+                    <button
+                      key={statusTab}
+                      type="button"
+                      onClick={() => setTicketFilter(statusTab)}
+                      className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${
+                        ticketFilter === statusTab
+                          ? 'bg-emerald-600 text-white'
+                          : 'bg-muted text-muted-foreground hover:text-foreground'
+                      }`}
+                    >
+                      {statusTab === 'ALL' ? 'All' : statusTab}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
             <div className="p-6 pt-0 space-y-3">
-              {tickets.length === 0 ? (
+              {filteredTickets.length === 0 ? (
                 <div className="py-8 text-center text-xs text-muted-foreground">
                   <CheckCircle className="h-8 w-8 mx-auto mb-2 text-muted-foreground/50" />
-                  No inquiries submitted yet.
+                  {tickets.length === 0
+                    ? 'No support cases submitted yet.'
+                    : `No ${ticketFilter.toLowerCase()} cases.`}
                 </div>
               ) : (
-                tickets.map((t) => (
-                  <div key={t.id} className="rounded-lg border p-3 space-y-1 text-xs">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-foreground truncate">{t.subject}</span>
-                      <span className="inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950 dark:text-emerald-300">
-                        {t.status}
-                      </span>
-                    </div>
-                    <p className="text-muted-foreground line-clamp-2">{t.message}</p>
-                    {t.adminReply && (
-                      <div className="mt-1.5 rounded-md bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 px-2.5 py-1.5 text-emerald-800 dark:text-emerald-300">
-                        <span className="font-semibold">Admin Reply: </span>
-                        {t.adminReply}
+                filteredTickets.map((t) => {
+                  const isExpanded = expandedTicketId === t.id;
+                  const statusTone =
+                    t.status === 'Resolved'
+                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950 dark:text-emerald-300'
+                      : t.status === 'In Review'
+                        ? 'bg-blue-50 text-blue-600 border-blue-200 dark:bg-blue-900/30 dark:text-blue-400'
+                        : 'bg-amber-500/10 text-amber-600 border-amber-200 dark:text-amber-400 dark:border-amber-900/50';
+                  return (
+                    <div key={t.id} className="rounded-lg border p-3 space-y-2 text-xs">
+                      <button
+                        type="button"
+                        onClick={() => setExpandedTicketId(isExpanded ? null : t.id)}
+                        className="w-full text-left flex items-start justify-between gap-2"
+                      >
+                        <div className="min-w-0">
+                          <div className="font-semibold text-foreground truncate">{t.subject}</div>
+                          <div className="text-[11px] text-muted-foreground mt-0.5">
+                            {t.id} · {t.category}
+                            {t.priority === 'Urgent' && (
+                              <span className="ml-1.5 text-red-600 dark:text-red-400 font-semibold">
+                                · Urgent
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        <span
+                          className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold shrink-0 ${statusTone}`}
+                        >
+                          {t.status}
+                        </span>
+                      </button>
+
+                      <p
+                        className={`text-muted-foreground whitespace-pre-wrap ${
+                          isExpanded ? '' : 'line-clamp-2'
+                        }`}
+                      >
+                        {t.message}
+                      </p>
+
+                      {t.adminReply && (
+                        <div className="rounded-md bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 px-3 py-2 text-emerald-800 dark:text-emerald-300">
+                          <span className="font-semibold block mb-1">
+                            Valtier Concierge Response:
+                          </span>
+                          {t.adminReply}
+                        </div>
+                      )}
+
+                      <div className="flex items-center justify-between text-[11px] text-muted-foreground pt-1 border-t">
+                        <span>Submitted {t.createdAt}</span>
+                        <button
+                          type="button"
+                          onClick={() => setExpandedTicketId(isExpanded ? null : t.id)}
+                          className="text-emerald-600 dark:text-emerald-400 font-medium hover:underline"
+                        >
+                          {isExpanded ? 'Hide Details' : 'View Full Case'}
+                        </button>
                       </div>
-                    )}
-                    <div className="flex items-center justify-between text-[11px] text-muted-foreground pt-1">
-                      <span>
-                        {t.id} · {t.category}
-                      </span>
-                      <span>{t.createdAt}</span>
                     </div>
-                  </div>
-                ))
+                  );
+                })
               )}
             </div>
           </div>
 
+          {/* Searchable Categorized Knowledge Base */}
           <div className="rounded-lg border bg-card text-card-foreground shadow-sm">
             <div className="flex flex-col space-y-1.5 p-6 pb-3">
               <div className="flex items-center gap-2">
                 <FileQuestion className="h-5 w-5 text-emerald-600" />
                 <div className="font-semibold tracking-tight text-lg">
-                  Frequently Asked Questions
+                  Banking Knowledge Base
                 </div>
+              </div>
+              <div className="flex flex-wrap gap-1.5 pt-2">
+                {FAQ_CATEGORIES.map((cat) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => {
+                      setFaqCategory(cat);
+                      setOpenFaqIdx(0);
+                    }}
+                    className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${
+                      faqCategory === cat
+                        ? 'bg-emerald-600 text-white'
+                        : 'bg-muted text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    {cat}
+                  </button>
+                ))}
               </div>
             </div>
             <div className="p-6 pt-0 space-y-2">
-              {FAQS.map((item, idx) => {
-                const isOpen = openFaqIdx === idx;
-                return (
-                  <div key={item.q} className="border rounded-lg overflow-hidden">
-                    <button
-                      type="button"
-                      onClick={() => setOpenFaqIdx(isOpen ? null : idx)}
-                      className="w-full text-left px-3.5 py-2.5 text-xs font-semibold flex items-center justify-between hover:bg-muted/40 transition-colors"
-                    >
-                      <span>{item.q}</span>
-                      <ChevronDown
-                        className={`h-4 w-4 flex-shrink-0 transition-transform ${
-                          isOpen ? 'rotate-180' : ''
-                        }`}
-                      />
-                    </button>
-                    {isOpen && (
-                      <div className="px-3.5 pb-3 pt-1 text-xs text-muted-foreground border-t bg-muted/20 leading-relaxed">
-                        {item.a}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
+              {filteredFaqs.length === 0 ? (
+                <div className="py-6 text-center text-xs text-muted-foreground">
+                  No articles matched &quot;{searchQuery}&quot;. Open a support case on the left and
+                  our team will assist directly.
+                </div>
+              ) : (
+                filteredFaqs.map((item, idx) => {
+                  const isOpen = openFaqIdx === idx;
+                  return (
+                    <div key={item.q} className="border rounded-lg overflow-hidden">
+                      <button
+                        type="button"
+                        onClick={() => setOpenFaqIdx(isOpen ? null : idx)}
+                        className="w-full text-left px-3.5 py-2.5 text-xs font-semibold flex items-center justify-between gap-2 hover:bg-muted/40 transition-colors"
+                      >
+                        <span>{item.q}</span>
+                        <ChevronDown
+                          className={`h-4 w-4 flex-shrink-0 transition-transform ${
+                            isOpen ? 'rotate-180' : ''
+                          }`}
+                        />
+                      </button>
+                      {isOpen && (
+                        <div className="px-3.5 pb-3 pt-1 text-xs text-muted-foreground border-t bg-muted/20 leading-relaxed">
+                          <span className="inline-block text-[10px] font-semibold uppercase text-emerald-700 dark:text-emerald-400 mb-1">
+                            {item.category}
+                          </span>
+                          <p>{item.a}</p>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })
+              )}
             </div>
           </div>
         </div>

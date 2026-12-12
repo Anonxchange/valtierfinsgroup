@@ -61,30 +61,30 @@ export function isAdminPage(page: PageId): page is AdminPageId {
   return page === 'admin' || page === 'admin-login';
 }
 
-export const PAGE_HASH: Record<PageId, string> = {
-  home: '#/',
-  about: '#/about',
-  personal: '#/chart',
-  alerts: '#/alerts',
-  loans: '#/send-money',
-  grants: '#/grants',
-  contact: '#/contact',
-  login: '#/login',
-  signup: '#/signup',
-  dashboard: '#/dashboard',
-  accounts: '#/accounts',
-  'transaction-history': '#/transaction-history',
-  cards: '#/cards',
-  kyc: '#/kyc',
-  deposit: '#/deposit',
-  transfers: '#/transfers',
-  'wire-transfer': '#/wire-transfer',
-  'pending-transactions': '#/pending-transactions',
-  notifications: '#/notifications',
-  profile: '#/profile',
-  support: '#/support',
-  admin: '#/admin',
-  'admin-login': '#/admin-login',
+export const PAGE_PATH: Record<PageId, string> = {
+  home: '/',
+  about: '/about',
+  personal: '/chart',
+  alerts: '/alerts',
+  loans: '/send-money',
+  grants: '/grants',
+  contact: '/contact',
+  login: '/login',
+  signup: '/signup',
+  dashboard: '/dashboard',
+  accounts: '/accounts',
+  'transaction-history': '/transaction-history',
+  cards: '/cards',
+  kyc: '/kyc',
+  deposit: '/deposit',
+  transfers: '/transfers',
+  'wire-transfer': '/wire-transfer',
+  'pending-transactions': '/pending-transactions',
+  notifications: '/notifications',
+  profile: '/profile',
+  support: '/support',
+  admin: '/admin',
+  'admin-login': '/admin-login',
 };
 
 export const PAGE_TITLES: Record<PageId, string> = {
@@ -150,10 +150,15 @@ export function mapPathToPage(pathname: string): PageId | null {
 }
 
 export function getPageFromLocation(): PageId {
+  const pathPage = mapPathToPage(window.location.pathname);
+  if (pathPage && window.location.pathname !== '/') {
+    return pathPage;
+  }
+  // Gracefully support legacy hash bookmarks on root path only
   const hash = window.location.hash;
-  if (hash) {
+  if (hash && hash.startsWith('#/')) {
     const mapped = mapPathToPage(hash);
     if (mapped) return mapped;
   }
-  return mapPathToPage(window.location.pathname) ?? 'home';
+  return pathPage ?? 'home';
 }

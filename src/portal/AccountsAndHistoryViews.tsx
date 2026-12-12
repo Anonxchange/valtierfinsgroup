@@ -68,14 +68,27 @@ export function AccountsView({
           >
             <div className="p-6 flex flex-row items-center justify-between space-y-0 pb-2">
               <div className="tracking-tight text-sm font-medium">{acc.name}</div>
-              <CreditCard className="h-4 w-4 text-muted-foreground" />
+              <div className="flex items-center gap-2">
+                {acc.status === 'Frozen' && (
+                  <span className="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400">
+                    Frozen
+                  </span>
+                )}
+                <CreditCard className="h-4 w-4 text-muted-foreground" />
+              </div>
             </div>
             <div className="p-6 pt-0">
               <div className="text-2xl font-bold">${formatCompactAmount(acc.balance)}</div>
               <p className="text-xs text-muted-foreground">{acc.maskedNumber}</p>
+              {acc.status === 'Frozen' && acc.freezeReason && (
+                <div className="mt-2 rounded-md border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/20 px-2.5 py-1.5 text-xs text-red-700 dark:text-red-300">
+                  Reason: {acc.freezeReason}
+                </div>
+              )}
               <div className="mt-4 flex gap-2">
                 <button
                   type="button"
+                  disabled={acc.status === 'Frozen'}
                   onClick={() => onTransferFrom(acc.id)}
                   className="inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 border border-input bg-background hover:bg-accent hover:text-accent-foreground h-9 rounded-md px-3 flex-1"
                 >
@@ -224,6 +237,12 @@ export function AccountsView({
                   </button>
                 </div>
               ))}
+              {selectedAccount.status === 'Frozen' && selectedAccount.freezeReason && (
+                <div className="rounded-md border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/20 p-3 text-xs text-red-700 dark:text-red-300">
+                  <p className="font-semibold mb-1">Freeze Reason</p>
+                  <p>{selectedAccount.freezeReason}</p>
+                </div>
+              )}
             </div>
 
             <div className="flex justify-end gap-2 pt-2">
@@ -365,6 +384,7 @@ export function TransactionHistoryView({ transactions }: TransactionHistoryViewP
       `Reference      : ${tx.reference ?? tx.id}`,
       `Type           : ${tx.type}`,
       `Status         : ${tx.status}`,
+      tx.status === 'declined' && tx.declineReason ? `Decline Reason : ${tx.declineReason}` : '',
       `Amount         : ${tx.amount >= 0 ? '+' : '-'}$${Math.abs(tx.amount).toFixed(2)}`,
       `Category       : ${tx.category}`,
       `Date           : ${tx.date}`,
@@ -486,9 +506,11 @@ export function TransactionHistoryView({ transactions }: TransactionHistoryViewP
                           <td className="p-4 align-middle [&:has([role=checkbox])]:pr-0">
                             <div
                               className={`inline-flex items-center rounded-full border px-2.5 py-0.5 font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 border-transparent capitalize text-[11px] ${
-                                isPending
-                                  ? 'bg-secondary text-secondary-foreground hover:bg-secondary/80'
-                                  : 'bg-primary text-primary-foreground hover:bg-primary/80'
+                                tx.status === 'declined'
+                                  ? 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400'
+                                  : isPending
+                                    ? 'bg-secondary text-secondary-foreground hover:bg-secondary/80'
+                                    : 'bg-primary text-primary-foreground hover:bg-primary/80'
                               }`}
                             >
                               {tx.status}
@@ -505,6 +527,14 @@ export function TransactionHistoryView({ transactions }: TransactionHistoryViewP
                               <div className="truncate text-xs font-medium" title={tx.description}>
                                 {tx.description}
                               </div>
+                              {tx.status === 'declined' && tx.declineReason && (
+                                <div
+                                  className="text-[11px] text-red-600 dark:text-red-400 font-medium"
+                                  title={tx.declineReason}
+                                >
+                                  Reason: {tx.declineReason}
+                                </div>
+                              )}
                               {emailHint && (
                                 <div
                                   className="text-[11px] text-muted-foreground truncate"
@@ -614,6 +644,12 @@ export function TransactionHistoryView({ transactions }: TransactionHistoryViewP
                 <span className="text-muted-foreground">Description</span>
                 <span className="text-right">{receiptTx.description}</span>
               </div>
+              {receiptTx.status === 'declined' && receiptTx.declineReason && (
+                <div className="rounded-md border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/20 p-3 text-xs text-red-700 dark:text-red-300 mt-2">
+                  <p className="font-semibold mb-1">Decline Reason</p>
+                  <p>{receiptTx.declineReason}</p>
+                </div>
+              )}
             </div>
             <div className="flex justify-end gap-2 pt-2">
               <button

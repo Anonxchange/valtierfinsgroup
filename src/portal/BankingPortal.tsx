@@ -3,8 +3,13 @@ import {
   BankAccount,
   BankingPortalState,
   BankTransaction,
+  CryptoDepositAddress,
+  VALTIER_ROUTING_NUMBER,
+  VALTIER_SWIFT,
   formatCurrency,
+  formatIbanFromAccount,
   formatNow,
+  generateUniqueAccountNumber,
   KycInfo,
   MemberProfile,
   VirtualCard,
@@ -29,6 +34,8 @@ import { PortalLayout } from './PortalLayout';
 interface BankingPortalProps {
   activePage: PortalPageId;
   state: BankingPortalState;
+  cryptoAddresses: CryptoDepositAddress[];
+  isAdmin?: boolean;
   onChangeState: (updater: (prev: BankingPortalState) => BankingPortalState) => void;
   isDark: boolean;
   language: string;
@@ -43,6 +50,8 @@ interface BankingPortalProps {
 export function BankingPortal({
   activePage,
   state,
+  cryptoAddresses,
+  isAdmin = false,
   onChangeState,
   isDark,
   language,
@@ -60,7 +69,8 @@ export function BankingPortal({
   const unreadNotifications = state.notifications.filter((n) => !n.read).length;
   const pendingCount = state.transactions.filter((t) => t.status === 'pending').length;
 
-  const nextTxId = (txs: BankTransaction[]) => `#x${txs.length + 1}`;
+  const nextTxId = (_txs: BankTransaction[]) =>
+    `#tx-${Date.now().toString(36).toUpperCase()}-${Math.floor(100 + Math.random() * 899)}`;
 
   const handleSelectPrimaryAccount = (accountId: string) => {
     onChangeState((prev) => ({ ...prev, primaryAccountId: accountId }));
@@ -77,20 +87,22 @@ export function BankingPortal({
   }): string | null => {
     const account = state.accounts.find((a) => a.id === accountId);
     if (!account) return 'Selected account not found.';
+    if (account.status === 'Frozen') {
+      return account.freezeReason
+        ? `This account is frozen: ${account.freezeReason}`
+        : 'This account is currently frozen.';
+    }
     if (account.balance < amount) return 'Insufficient balance in selected account.';
 
     const now = formatNow();
     onChangeState((prev) => ({
       ...prev,
-      accounts: prev.accounts.map((a) =>
-        a.id === accountId ? { ...a, balance: Number((a.balance - amount).toFixed(2)) } : a
-      ),
       transactions: [
         {
           id: nextTxId(prev.transactions),
           type: 'payment',
           amount: -amount,
-          status: 'approved',
+          status: 'pending',
           category: 'Bills',
           date: now.full,
           dateShort: now.short,
@@ -105,15 +117,15 @@ export function BankingPortal({
       notifications: [
         {
           id: `n-${Date.now()}`,
-          title: 'Bill payment sent',
-          message: `Paid ${formatCurrency(amount)} to ${biller}.`,
+          title: 'Bill Payment Pending',
+          message: `Your payment of ${formatCurrency(amount)} to ${biller} is pending.`,
           date: now.locale,
           read: false,
         },
         ...prev.notifications,
       ],
     }));
-    onToast(`Paid ${formatCurrency(amount)} to ${biller}.`);
+    onToast(`Bill payment of ${formatCurrency(amount)} submitted (Pending).`);
     return null;
   };
 
@@ -155,17 +167,23 @@ export function BankingPortal({
     initialDeposit: number;
   }) => {
     const now = formatNow();
-    const suffix = String(Math.floor(3000 + Math.random() * 6999));
-    const acctNum = `100000${suffix}`;
+    const prefixMap: Record<BankAccount['type'], string> = {
+      Savings: '40',
+      Checking: '41',
+      Business: '42',
+      Investment: '43',
+    };
+    const acctNum = generateUniqueAccountNumber(prefixMap[type] || '40');
+    const last4 = acctNum.slice(-4);
     const newAccount: BankAccount = {
-      id: `a${state.accounts.length + 1}`,
+      id: `acc-${Date.now()}-${Math.floor(100 + Math.random() * 899)}`,
       name,
       type,
       accountNumber: acctNum,
-      maskedNumber: `**** ${suffix}`,
-      routingNumber: '251480576',
-      iban: `US89 VALT 2514 8057 6000 ${suffix}`,
-      swift: 'VALTUS33',
+      maskedNumber: `**** ${last4}`,
+      routingNumber: VALTIER_ROUTING_NUMBER,
+      iban: formatIbanFromAccount(acctNum),
+      swift: VALTIER_SWIFT,
       balance: initialDeposit,
       status: 'Active',
       openedAt: new Date().toISOString().slice(0, 10),
@@ -233,7 +251,7 @@ export function BankingPortal({
       holderName: state.profile.fullName,
       dailyLimit,
       balance: linked.balance,
-      status: 'approved',
+      status: 'pending',
       requestedAt: now.short,
       label,
     };
@@ -244,25 +262,25 @@ export function BankingPortal({
       notifications: [
         {
           id: `n-${Date.now()}`,
-          title: 'Virtual card issued',
-          message: `Your ${network} virtual card ending in ${newCard.cardNumber.slice(-4)} is active.`,
+          title: 'Virtual Card Application Submitted',
+          message: `Your ${network} virtual card application (${label}) is pending.`,
           date: now.locale,
           read: false,
         },
         ...prev.notifications,
       ],
     }));
-    onToast(`${network} virtual card issued immediately.`);
+    onToast(`${network} virtual card application submitted (Pending).`);
   };
 
   const handleToggleFreezeCard = (cardId: string) => {
     onChangeState((prev) => ({
       ...prev,
-      cards: prev.cards.map((c) =>
-        c.id === cardId
-          ? { ...c, status: c.status === 'frozen' ? 'approved' : 'frozen' }
-          : c
-      ),
+      cards: prev.cards.map((c) => {
+        if (c.id !== cardId) return c;
+        if (c.status !== 'approved' && c.status !== 'frozen') return c;
+        return { ...c, status: c.status === 'frozen' ? 'approved' : 'frozen' };
+      }),
     }));
   };
 
@@ -285,47 +303,55 @@ export function BankingPortal({
     accountId,
     amount,
     method,
+    reference,
   }: {
     accountId: string;
     amount: number;
     method: string;
+    reference?: string;
+    status?: 'approved' | 'pending';
   }) => {
     const target = state.accounts.find((a) => a.id === accountId);
     if (!target) return;
+    if (target.status === 'Frozen') {
+      onToast(
+        target.freezeReason
+          ? `Account frozen: ${target.freezeReason}`
+          : 'This account is currently frozen.'
+      );
+      return;
+    }
     const now = formatNow();
     onChangeState((prev) => ({
       ...prev,
-      accounts: prev.accounts.map((a) =>
-        a.id === accountId ? { ...a, balance: Number((a.balance + amount).toFixed(2)) } : a
-      ),
       transactions: [
         {
           id: nextTxId(prev.transactions),
           type: 'deposit',
           amount,
-          status: 'approved',
+          status: 'pending',
           category: 'Income',
           date: now.full,
           dateShort: now.short,
           description: method,
           accountId,
           toAccount: `${target.name} (${target.maskedNumber})`,
-          reference: `VFG-DEP-${Date.now().toString().slice(-6)}`,
+          reference: reference || `VFG-DEP-${Date.now().toString().slice(-6)}`,
         },
         ...prev.transactions,
       ],
       notifications: [
         {
           id: `n-${Date.now()}`,
-          title: 'Deposit received',
-          message: `Your ${method.toLowerCase()} of ${formatCurrency(amount)} was credited to ${target.name}.`,
+          title: 'Deposit Pending',
+          message: `Your ${method} of ${formatCurrency(amount)} for ${target.name} is pending.`,
           date: now.locale,
           read: false,
         },
         ...prev.notifications,
       ],
     }));
-    onToast(`Credited ${formatCurrency(amount)} to ${target.name}.`);
+    onToast(`Deposit of ${formatCurrency(amount)} submitted (Pending).`);
   };
 
   const handleExecuteTransfer = ({
@@ -338,7 +364,7 @@ export function BankingPortal({
     description,
     category,
   }: {
-    mode: 'internal' | 'local' | 'international';
+    mode: 'internal' | 'local' | 'international' | 'withdrawal';
     sourceAccountId: string;
     targetAccountId?: string;
     recipientName?: string;
@@ -349,30 +375,46 @@ export function BankingPortal({
   }): string | null => {
     const source = state.accounts.find((a) => a.id === sourceAccountId);
     if (!source) return 'Source account not found.';
+    if (source.status === 'Frozen') {
+      return source.freezeReason
+        ? `This account is frozen: ${source.freezeReason}`
+        : 'This account is currently frozen.';
+    }
     if (source.balance < amount) return 'Insufficient balance in source account.';
 
     const target = targetAccountId
       ? state.accounts.find((a) => a.id === targetAccountId)
       : undefined;
 
+    if (mode === 'internal' && target?.status === 'Frozen') {
+      return target.freezeReason
+        ? `Destination account is frozen: ${target.freezeReason}`
+        : 'Destination account is currently frozen.';
+    }
+
     const now = formatNow();
+    const isInternal = mode === 'internal';
+    const isWithdrawal = mode === 'withdrawal';
+
     onChangeState((prev) => ({
       ...prev,
-      accounts: prev.accounts.map((a) => {
-        if (a.id === sourceAccountId) {
-          return { ...a, balance: Number((a.balance - amount).toFixed(2)) };
-        }
-        if (mode === 'internal' && target && a.id === target.id) {
-          return { ...a, balance: Number((a.balance + amount).toFixed(2)) };
-        }
-        return a;
-      }),
+      accounts: isInternal
+        ? prev.accounts.map((a) => {
+            if (a.id === sourceAccountId) {
+              return { ...a, balance: Number((a.balance - amount).toFixed(2)) };
+            }
+            if (target && a.id === target.id) {
+              return { ...a, balance: Number((a.balance + amount).toFixed(2)) };
+            }
+            return a;
+          })
+        : prev.accounts,
       transactions: [
         {
           id: nextTxId(prev.transactions),
-          type: 'transfer',
+          type: isWithdrawal ? 'withdrawal' : 'transfer',
           amount: -amount,
-          status: 'approved',
+          status: isInternal ? 'approved' : 'pending',
           category,
           date: now.full,
           dateShort: now.short,
@@ -381,19 +423,25 @@ export function BankingPortal({
           fromAccount: `${source.name} (${source.maskedNumber})`,
           toAccount: target
             ? `${target.name} (${target.maskedNumber})`
-            : `${recipientName ?? 'External'}${bankName ? ` · ${bankName}` : ''}`,
+            : `${recipientName ?? (isWithdrawal ? 'External Payout' : 'External')}${bankName ? ` · ${bankName}` : ''}`,
           bankName,
-          reference: `VFG-TRF-${Date.now().toString().slice(-6)}`,
+          reference: `${isWithdrawal ? 'VFG-WDR' : 'VFG-TRF'}-${Date.now().toString().slice(-6)}`,
         },
         ...prev.transactions,
       ],
       notifications: [
         {
           id: `n-${Date.now()}`,
-          title: 'Transfer completed',
-          message: `Transferred ${formatCurrency(amount)} from ${source.name}${
-            target ? ` to ${target.name}` : ` to ${recipientName ?? 'beneficiary'}`
-          }.`,
+          title: isInternal
+            ? 'Transfer Completed'
+            : isWithdrawal
+              ? 'Withdrawal Pending'
+              : 'Transfer Pending',
+          message: isInternal
+            ? `Transferred ${formatCurrency(amount)} from ${source.name} to ${target?.name ?? 'destination account'}.`
+            : isWithdrawal
+              ? `Your withdrawal of ${formatCurrency(amount)} from ${source.name} is pending.`
+              : `Your transfer of ${formatCurrency(amount)} from ${source.name} to ${recipientName ?? 'beneficiary'} is pending.`,
           date: now.locale,
           read: false,
         },
@@ -412,7 +460,6 @@ export function BankingPortal({
     amount,
     description,
     category,
-    authorized,
   }: {
     accountId: string;
     recipientAccount: string;
@@ -427,22 +474,22 @@ export function BankingPortal({
   }): string | null => {
     const source = state.accounts.find((a) => a.id === accountId);
     if (!source) return 'Source account not found.';
+    if (source.status === 'Frozen') {
+      return source.freezeReason
+        ? `This account is frozen: ${source.freezeReason}`
+        : 'This account is currently frozen.';
+    }
     if (source.balance < amount) return 'Insufficient balance in selected account.';
 
     const now = formatNow();
     onChangeState((prev) => ({
       ...prev,
-      accounts: authorized
-        ? prev.accounts.map((a) =>
-            a.id === accountId ? { ...a, balance: Number((a.balance - amount).toFixed(2)) } : a
-          )
-        : prev.accounts,
       transactions: [
         {
           id: nextTxId(prev.transactions),
           type: 'wire transfer',
           amount: -amount,
-          status: authorized ? 'approved' : 'pending',
+          status: 'pending',
           category,
           date: now.full,
           dateShort: now.short,
@@ -459,47 +506,16 @@ export function BankingPortal({
       notifications: [
         {
           id: `n-${Date.now()}`,
-          title: authorized ? 'Wire transfer dispatched' : 'Wire transfer pending PIN',
-          message: authorized
-            ? `Wire transfer of ${formatCurrency(amount)} to ${bankName} was authorized.`
-            : `Wire transfer of ${formatCurrency(amount)} to ${bankName} is awaiting PIN verification.`,
+          title: 'Wire Transfer Pending',
+          message: `Your wire transfer of ${formatCurrency(amount)} to ${bankName} is pending.`,
           date: now.locale,
           read: false,
         },
         ...prev.notifications,
       ],
     }));
+    onToast(`Wire transfer of ${formatCurrency(amount)} submitted (Pending).`);
     return null;
-  };
-
-  const handleAuthorizePending = (txId: string) => {
-    const targetTx = state.transactions.find((t) => t.id === txId);
-    if (!targetTx) return;
-    const now = formatNow();
-    const debitAmount = Math.abs(targetTx.amount);
-
-    onChangeState((prev) => ({
-      ...prev,
-      accounts: prev.accounts.map((a) =>
-        a.id === targetTx.accountId
-          ? { ...a, balance: Number(Math.max(0, a.balance - debitAmount).toFixed(2)) }
-          : a
-      ),
-      transactions: prev.transactions.map((t) =>
-        t.id === txId ? { ...t, status: 'approved' } : t
-      ),
-      notifications: [
-        {
-          id: `n-${Date.now()}`,
-          title: 'Pending transfer authorized',
-          message: `Transaction ${txId} (${formatCurrency(debitAmount)}) has been verified and completed.`,
-          date: now.locale,
-          read: false,
-        },
-        ...prev.notifications,
-      ],
-    }));
-    onToast(`Transaction ${txId} authorized successfully.`);
   };
 
   const handleMarkRead = (id: string) => {
@@ -531,13 +547,14 @@ export function BankingPortal({
     priority: 'Normal' | 'Urgent';
     subject: string;
     message: string;
-  }) => {
+  }): string => {
     const now = formatNow();
+    const ticketId = `TKT-${Date.now().toString().slice(-5)}`;
     onChangeState((prev) => ({
       ...prev,
       tickets: [
         {
-          id: `TKT-${Date.now().toString().slice(-5)}`,
+          id: ticketId,
           ...payload,
           status: 'Open',
           createdAt: now.short,
@@ -547,15 +564,16 @@ export function BankingPortal({
       notifications: [
         {
           id: `n-${Date.now()}`,
-          title: 'Support ticket created',
-          message: `Your inquiry "${payload.subject}" (${payload.priority}) has been routed to concierge support.`,
+          title: `Support Case Created (${ticketId})`,
+          message: `Your inquiry "${payload.subject}" (${payload.priority}) has been routed to Valtier Client Concierge.`,
           date: now.locale,
           read: false,
         },
         ...prev.notifications,
       ],
     }));
-    onToast('Support inquiry submitted.');
+    onToast(`Support case ${ticketId} submitted.`);
+    return ticketId;
   };
 
   return (
@@ -565,6 +583,7 @@ export function BankingPortal({
       userEmail={state.profile.email}
       unreadNotifications={unreadNotifications}
       pendingCount={pendingCount}
+      isAdmin={isAdmin}
       isDark={isDark}
       language={language}
       onToggleTheme={onToggleTheme}
@@ -576,6 +595,7 @@ export function BankingPortal({
         <DashboardView
           state={state}
           unreadNotifications={unreadNotifications}
+          isAdmin={isAdmin}
           onToggleTheme={onToggleTheme}
           onNavigate={onNavigate}
           onSelectPrimaryAccount={handleSelectPrimaryAccount}
@@ -616,6 +636,8 @@ export function BankingPortal({
         <DepositView
           profile={state.profile}
           accounts={state.accounts}
+          primaryAccountId={state.primaryAccountId}
+          cryptoAddresses={cryptoAddresses}
           onRecordDeposit={handleRecordDeposit}
         />
       )}
@@ -634,11 +656,7 @@ export function BankingPortal({
         />
       )}
       {activePage === 'pending-transactions' && (
-        <PendingTransactionsView
-          transactions={state.transactions}
-          expectedPin={state.profile.transferPin}
-          onAuthorizePending={handleAuthorizePending}
-        />
+        <PendingTransactionsView transactions={state.transactions} />
       )}
       {activePage === 'notifications' && (
         <NotificationsView
@@ -659,7 +677,10 @@ export function BankingPortal({
       {activePage === 'support' && (
         <SupportView
           profile={state.profile}
+          accounts={state.accounts}
+          transactions={state.transactions}
           tickets={state.tickets}
+          onNavigate={onNavigate}
           onSubmitTicket={handleSubmitTicket}
         />
       )}
