@@ -31,7 +31,6 @@ import { DEFAULT_AVATAR_SRC } from './PortalLayout';
 interface DashboardViewProps {
   state: BankingPortalState;
   unreadNotifications: number;
-  isAdmin?: boolean;
   onToggleTheme: () => void;
   onNavigate: (page: PageId) => void;
   onSelectPrimaryAccount: (accountId: string) => void;
@@ -51,7 +50,6 @@ interface DashboardViewProps {
 export function DashboardView({
   state,
   unreadNotifications,
-  isAdmin = false,
   onToggleTheme,
   onNavigate,
   onSelectPrimaryAccount,
@@ -154,10 +152,10 @@ export function DashboardView({
   };
 
   return (
-    <div className="w-full">
-      <header className="bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 px-6 py-4 mb-6">
-        <div className="flex items-center justify-between">
-          <div>
+    <div className="w-full min-w-0 pt-14 md:pt-0">
+      <header className="bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 px-4 md:px-6 py-4 mb-6 rounded-lg">
+        <div className="flex items-center justify-between gap-2">
+          <div className="min-w-0">
             <div className="flex items-center">
               <div className="relative flex shrink-0 items-center h-10">
                 <img
@@ -170,24 +168,12 @@ export function DashboardView({
                 />
               </div>
             </div>
-            <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">
+            <p className="mt-2 text-sm text-gray-600 dark:text-gray-400 truncate">
               Welcome back, {state.profile.fullName}
             </p>
           </div>
 
-          <div className="flex items-center space-x-4">
-            {isAdmin && (
-              <button
-                type="button"
-                onClick={() => onNavigate('admin')}
-                title="Admin Control Center"
-                aria-label="Admin Control Center"
-                className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 hover:bg-accent hover:text-accent-foreground h-10 w-10 relative"
-              >
-                <Shield className="h-5 w-5" />
-              </button>
-            )}
-
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={onToggleTheme}
@@ -296,13 +282,13 @@ export function DashboardView({
 
         {/* Primary Account Gradient Card */}
         <div className="rounded-lg bg-card shadow-sm mb-6 bg-gradient-to-br from-blue-500 to-blue-600 text-white border-0">
-          <div className="p-6">
-            <div className="flex items-start justify-between mb-6">
+          <div className="p-4 md:p-6">
+            <div className="flex flex-wrap items-start justify-between gap-2 mb-6">
               <div>
                 <p className="text-blue-100 text-sm mb-1">{primaryAccount.name} Account</p>
                 <p className="text-xl font-semibold">Primary Account</p>
               </div>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 <div
                   className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors ${
                     primaryAccount.status === 'Frozen'
@@ -498,11 +484,11 @@ export function DashboardView({
                     return (
                       <div
                         key={tx.id}
-                        className="flex items-center justify-between p-3 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800"
+                        className="flex items-center justify-between gap-3 p-3 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800"
                       >
-                        <div className="flex items-center">
+                        <div className="flex items-center min-w-0 flex-1">
                           <div
-                            className={`h-10 w-10 rounded-full flex items-center justify-center mr-3 ${
+                            className={`h-10 w-10 rounded-full flex items-center justify-center mr-3 shrink-0 ${
                               isCredit
                                 ? 'bg-green-100 dark:bg-green-900/30'
                                 : 'bg-red-100 dark:bg-red-900/30'
@@ -514,17 +500,19 @@ export function DashboardView({
                               <ArrowUpRight className="h-5 w-5 text-red-600 dark:text-red-400" />
                             )}
                           </div>
-                          <div>
-                            <p className="font-medium">{tx.description}</p>
-                            <p className="text-sm text-gray-500 dark:text-gray-400">{tx.date}</p>
+                          <div className="min-w-0 flex-1">
+                            <p className="font-medium truncate">{tx.description}</p>
+                            <p className="text-xs sm:text-sm text-gray-500 dark:text-gray-400 truncate">
+                              {tx.date}
+                            </p>
                             {tx.status === 'declined' && tx.declineReason && (
-                              <p className="text-xs text-red-600 dark:text-red-400 mt-0.5">
+                              <p className="text-xs text-red-600 dark:text-red-400 mt-1 break-words">
                                 Reason: {tx.declineReason}
                               </p>
                             )}
                           </div>
                         </div>
-                        <div className="text-right">
+                        <div className="text-right shrink-0">
                           <p
                             className={`font-bold ${
                               isCredit

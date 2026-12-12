@@ -11,7 +11,6 @@ import {
   Menu,
   Moon,
   Send,
-  Shield,
   Sun,
   TrendingUp,
   User,
@@ -29,7 +28,6 @@ interface PortalLayoutProps {
   userEmail: string;
   unreadNotifications: number;
   pendingCount: number;
-  isAdmin?: boolean;
   isDark: boolean;
   language: string;
   onToggleTheme: () => void;
@@ -63,7 +61,6 @@ export function PortalLayout({
   userEmail,
   unreadNotifications,
   pendingCount,
-  isAdmin = false,
   isDark,
   language,
   onToggleTheme,
@@ -247,17 +244,6 @@ export function PortalLayout({
           </div>
         </label>
 
-        {isAdmin && (
-          <button
-            type="button"
-            onClick={() => handleNav('admin')}
-            className="mb-2 inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium bg-blue-600 hover:bg-blue-700 text-white h-9 px-4 w-full"
-          >
-            <Shield className="h-4 w-4" />
-            Admin Control Center
-          </button>
-        )}
-
         <button
           type="button"
           onClick={onLogout}
@@ -274,11 +260,11 @@ export function PortalLayout({
     <div
       className={
         isFullBleedPage
-          ? 'flex min-h-screen'
-          : 'min-h-screen bg-gray-50 dark:bg-gray-900 flex'
+          ? 'flex min-h-screen overflow-x-hidden'
+          : 'min-h-screen bg-gray-50 dark:bg-gray-900 flex overflow-x-hidden'
       }
     >
-      <aside className="hidden md:flex flex-col w-64 bg-white dark:bg-gray-800 border-r border-gray-200 dark:border-gray-700 h-screen sticky top-0 print:hidden">
+      <aside className="hidden md:flex flex-col w-64 shrink-0 bg-white dark:bg-gray-800 border-r border-gray-200 dark:border-gray-700 h-screen sticky top-0 print:hidden">
         {renderSidebarInner('desktop')}
       </aside>
 
@@ -310,10 +296,10 @@ export function PortalLayout({
       )}
 
       {isFullBleedPage ? (
-        <div className="flex-1">{children}</div>
+        <div className="flex-1 min-w-0 max-w-full overflow-x-hidden">{children}</div>
       ) : (
-        <main className="flex-1 md:ml-0">
-          <div className="p-4 md:p-6 lg:p-8">{children}</div>
+        <main className="flex-1 min-w-0 max-w-full overflow-x-hidden md:ml-0">
+          <div className="p-3 md:p-6 lg:p-8 min-w-0 max-w-full">{children}</div>
         </main>
       )}
     </div>

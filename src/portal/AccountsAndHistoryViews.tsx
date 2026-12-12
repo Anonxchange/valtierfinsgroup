@@ -59,7 +59,7 @@ export function AccountsView({
     Number.isInteger(n) ? String(n) : n.toFixed(2);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 pt-14 md:pt-0 min-w-0 max-w-full">
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
         {accounts.map((acc) => (
           <div
@@ -134,10 +134,10 @@ export function AccountsView({
             {recentTxs.map((tx) => {
               const isCredit = tx.amount >= 0;
               return (
-                <div key={tx.id} className="flex items-center justify-between">
-                  <div className="flex items-center gap-4">
+                <div key={tx.id} className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0 flex-1">
                     <div
-                      className={`h-10 w-10 rounded-full flex items-center justify-center ${
+                      className={`h-10 w-10 rounded-full flex items-center justify-center shrink-0 ${
                         isCredit
                           ? 'bg-emerald-100 dark:bg-emerald-900/30'
                           : 'bg-red-100 dark:bg-red-900/30'
@@ -149,17 +149,17 @@ export function AccountsView({
                         <ArrowUpRight className="h-5 w-5 text-red-600 dark:text-red-400" />
                       )}
                     </div>
-                    <div>
-                      <p className="font-medium">
+                    <div className="min-w-0 flex-1">
+                      <p className="font-medium truncate">
                         {tx.description}
-                        {tx.senderEmail ? `Sender Email: ${tx.senderEmail}` : ''}
+                        {tx.senderEmail ? ` · ${tx.senderEmail}` : ''}
                       </p>
-                      <p className="text-sm text-muted-foreground">{tx.date}</p>
+                      <p className="text-xs sm:text-sm text-muted-foreground truncate">{tx.date}</p>
                     </div>
                   </div>
-                  <div className="text-right">
+                  <div className="text-right shrink-0">
                     <p
-                      className={`font-medium ${
+                      className={`font-medium whitespace-nowrap ${
                         isCredit
                           ? 'text-emerald-600 dark:text-emerald-400'
                           : 'text-red-600 dark:text-red-400'
@@ -167,7 +167,7 @@ export function AccountsView({
                     >
                       {isCredit ? '+' : '-'}${formatCompactAmount(Math.abs(tx.amount))}
                     </p>
-                    <p className="text-sm text-muted-foreground">{tx.category}</p>
+                    <p className="text-xs sm:text-sm text-muted-foreground">{tx.category}</p>
                   </div>
                 </div>
               );
@@ -409,37 +409,121 @@ export function TransactionHistoryView({ transactions }: TransactionHistoryViewP
   };
 
   return (
-    <div className="min-h-screen bg-green-50/50 p-4 md:p-6">
-      <div className="rounded-lg border bg-card text-card-foreground shadow-sm max-w-5xl mx-auto border-green-500 shadow-green-100">
-        <div className="flex flex-col space-y-1.5 p-6 bg-green-100/70">
-          <div className="text-2xl font-semibold leading-none tracking-tight text-green-800">
-            Transaction History
+    <div className="w-full min-w-0 max-w-full pt-14 md:pt-0">
+      <div className="rounded-lg border bg-card text-card-foreground shadow-sm max-w-5xl mx-auto border-green-500 shadow-green-100 overflow-hidden">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-4 md:p-6 bg-green-100/70">
+          <div className="min-w-0">
+            <div className="text-xl font-semibold leading-none tracking-tight text-green-800">
+              Transaction History
+            </div>
+            <p className="text-xs text-green-700 mt-1">
+              {filtered.length} {filtered.length === 1 ? 'transaction' : 'transactions'}
+            </p>
+          </div>
+          <div className="w-full md:w-auto">
+            <select
+              aria-label="Filter transactions"
+              value={filterType}
+              onChange={(e) => {
+                setFilterType(e.target.value);
+                setPage(1);
+              }}
+              className="flex h-9 w-full items-center justify-between rounded-md border bg-background px-3 py-1 text-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 border-green-500 focus:ring-green-500"
+            >
+              <option value="all">All Transactions</option>
+              <option value="deposit">Deposit</option>
+              <option value="payment">Payment</option>
+              <option value="transfer">Transfer</option>
+              <option value="withdrawal">Withdrawal</option>
+              <option value="wire transfer">Wire Transfer</option>
+            </select>
           </div>
         </div>
 
-        <div className="p-6 space-y-6 pt-6">
-          <div className="flex justify-end">
-            <div className="relative w-[190px]">
-              <select
-                aria-label="Filter transactions"
-                value={filterType}
-                onChange={(e) => {
-                  setFilterType(e.target.value);
-                  setPage(1);
-                }}
-                className="flex h-10 w-full items-center justify-between rounded-md border bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 border-green-500 focus:ring-green-500"
-              >
-                <option value="all">All Transactions</option>
-                <option value="deposit">Deposit</option>
-                <option value="payment">Payment</option>
-                <option value="transfer">Transfer</option>
-                <option value="withdrawal">Withdrawal</option>
-                <option value="wire transfer">Wire Transfer</option>
-              </select>
-            </div>
+        <div className="p-3 md:p-6 space-y-4">
+          {/* Compact mobile card list */}
+          <div className="md:hidden space-y-2">
+            {pageItems.length === 0 ? (
+              <div className="p-8 text-center text-sm text-muted-foreground rounded-md border">
+                No transactions match this filter.
+              </div>
+            ) : (
+              pageItems.map((tx) => {
+                const isCredit = tx.amount >= 0;
+                const isPending = tx.status === 'pending';
+                const emailHint = tx.recipientEmail || tx.senderEmail;
+                return (
+                  <div
+                    key={tx.id}
+                    className="rounded-lg border border-border bg-background p-3 min-w-0"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-semibold break-words">{tx.description}</p>
+                        <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                          <span
+                            className={`inline-flex items-center rounded-full border px-2 py-0.5 font-semibold border-transparent capitalize text-[11px] ${
+                              tx.status === 'declined'
+                                ? 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400'
+                                : isPending
+                                  ? 'bg-secondary text-secondary-foreground'
+                                  : 'bg-primary text-primary-foreground'
+                            }`}
+                          >
+                            {tx.status}
+                          </span>
+                          <span className="text-xs text-muted-foreground capitalize">
+                            {tx.type} · {tx.category}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <p
+                          className={`text-sm font-bold whitespace-nowrap ${
+                            isCredit ? 'text-green-600' : 'text-red-600'
+                          }`}
+                        >
+                          {isCredit ? '+' : '-'}${Math.abs(tx.amount).toFixed(2)}
+                        </p>
+                        <p className="text-xs text-muted-foreground whitespace-nowrap mt-1">
+                          {tx.dateShort}
+                        </p>
+                      </div>
+                    </div>
+
+                    {tx.status === 'declined' && tx.declineReason && (
+                      <p className="mt-2 text-xs text-red-600 dark:text-red-400 font-medium break-words">
+                        Reason: {tx.declineReason}
+                      </p>
+                    )}
+                    {emailHint && (
+                      <p className="mt-1 text-xs text-muted-foreground truncate">
+                        Email: {emailHint}
+                      </p>
+                    )}
+
+                    <div className="mt-2 pt-2 border-t border-border flex items-center justify-between gap-2">
+                      <span className="font-mono text-xs text-muted-foreground truncate min-w-0">
+                        {tx.id}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setReceiptTx(tx)}
+                        className="shrink-0 justify-center whitespace-nowrap transition-colors border bg-background rounded-md h-8 px-2.5 text-xs font-medium border-green-600 text-green-700 hover:bg-green-100 hover:text-green-900 dark:border-green-500 dark:text-green-400 dark:hover:bg-green-950 inline-flex items-center gap-1.5"
+                        title={`Download receipt for transaction ${tx.id}`}
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                        <span>Receipt</span>
+                      </button>
+                    </div>
+                  </div>
+                );
+              })
+            )}
           </div>
 
-          <div className="overflow-x-auto rounded-md border">
+          {/* Desktop 8-column table */}
+          <div className="hidden md:block overflow-x-auto rounded-md border">
             <div className="relative w-full overflow-auto">
               <table className="w-full caption-bottom text-sm">
                 <thead className="[&_tr]:border-b">
@@ -566,23 +650,23 @@ export function TransactionHistoryView({ transactions }: TransactionHistoryViewP
           </div>
         </div>
 
-        <div className="items-center p-6 flex justify-between border-t py-4">
+        <div className="items-center px-3 md:px-6 py-3 flex justify-between gap-2 border-t">
           <button
             type="button"
             disabled={currentPage <= 1}
             onClick={() => setPage((p) => Math.max(1, p - 1))}
-            className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 border bg-background hover:text-accent-foreground h-10 px-4 py-2 border-green-600 text-green-700 hover:bg-green-100"
+            className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-xs sm:text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 border bg-background hover:text-accent-foreground h-9 px-3 border-green-600 text-green-700 hover:bg-green-100"
           >
             Previous
           </button>
-          <span className="text-sm font-medium text-green-800 self-center">
+          <span className="text-xs sm:text-sm font-medium text-green-800 self-center whitespace-nowrap">
             Page {currentPage} of {totalPages}
           </span>
           <button
             type="button"
             disabled={currentPage >= totalPages}
             onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-            className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 border bg-background hover:text-accent-foreground h-10 px-4 py-2 border-green-600 text-green-700 hover:bg-green-100"
+            className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-xs sm:text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 border bg-background hover:text-accent-foreground h-9 px-3 border-green-600 text-green-700 hover:bg-green-100"
           >
             Next
           </button>

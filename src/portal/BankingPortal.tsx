@@ -35,7 +35,6 @@ interface BankingPortalProps {
   activePage: PortalPageId;
   state: BankingPortalState;
   cryptoAddresses: CryptoDepositAddress[];
-  isAdmin?: boolean;
   onChangeState: (updater: (prev: BankingPortalState) => BankingPortalState) => void;
   isDark: boolean;
   language: string;
@@ -51,7 +50,6 @@ export function BankingPortal({
   activePage,
   state,
   cryptoAddresses,
-  isAdmin = false,
   onChangeState,
   isDark,
   language,
@@ -583,7 +581,6 @@ export function BankingPortal({
       userEmail={state.profile.email}
       unreadNotifications={unreadNotifications}
       pendingCount={pendingCount}
-      isAdmin={isAdmin}
       isDark={isDark}
       language={language}
       onToggleTheme={onToggleTheme}
@@ -595,7 +592,6 @@ export function BankingPortal({
         <DashboardView
           state={state}
           unreadNotifications={unreadNotifications}
-          isAdmin={isAdmin}
           onToggleTheme={onToggleTheme}
           onNavigate={onNavigate}
           onSelectPrimaryAccount={handleSelectPrimaryAccount}

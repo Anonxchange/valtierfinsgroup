@@ -800,7 +800,6 @@ export default function App() {
           activePage={page}
           state={activeMember}
           cryptoAddresses={platformState.cryptoAddresses}
-          isAdmin={isAdminSessionActive}
           onChangeState={updatePortalState}
           isDark={isDark}
           language={language}

@@ -54,14 +54,14 @@ export function NotificationsView({
   const unreadCount = notifications.filter((n) => !n.read).length;
 
   return (
-    <div className="w-full">
-      <div className="flex items-center justify-between mb-6">
-        <div>
-          <h2 className="text-2xl font-bold flex items-center gap-2">
-            <Bell className="h-6 w-6" />
+    <div className="w-full min-w-0 max-w-full pt-14 md:pt-0">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-6">
+        <div className="min-w-0">
+          <h2 className="text-xl font-bold flex items-center gap-2">
+            <Bell className="h-5 w-5 shrink-0" />
             Notifications
           </h2>
-          <p className="text-sm text-muted-foreground mt-1">
+          <p className="text-xs sm:text-sm text-muted-foreground mt-1">
             {unreadCount} unread {unreadCount === 1 ? 'notification' : 'notifications'}
           </p>
         </div>
@@ -69,99 +69,143 @@ export function NotificationsView({
           type="button"
           disabled={unreadCount === 0}
           onClick={onMarkAllRead}
-          className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 border border-input bg-background hover:bg-accent hover:text-accent-foreground h-10 px-4 py-2"
+          className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-xs sm:text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 border border-input bg-background hover:bg-accent hover:text-accent-foreground h-9 px-3 w-fit"
         >
-          <CheckCheck className="mr-2 h-4 w-4" />
+          <CheckCheck className="h-4 w-4" />
           Mark All as Read
         </button>
       </div>
 
-      <div className="bg-card p-6 rounded-xl shadow-sm border border-border">
+      <div className="bg-card p-3 md:p-6 rounded-xl shadow-sm border border-border overflow-hidden">
         {notifications.length === 0 ? (
           <div className="py-12 text-center text-sm text-muted-foreground">
             <Bell className="h-8 w-8 mx-auto mb-2 text-muted-foreground/50" />
             You have no notifications yet.
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-border">
-              <thead className="bg-muted">
-                <tr>
-                  <th
-                    scope="col"
-                    className="px-6 py-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider"
-                  >
-                    Status
-                  </th>
-                  <th
-                    scope="col"
-                    className="px-6 py-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider"
-                  >
-                    Title
-                  </th>
-                  <th
-                    scope="col"
-                    className="px-6 py-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider"
-                  >
-                    Message
-                  </th>
-                  <th
-                    scope="col"
-                    className="px-6 py-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider"
-                  >
-                    Date
-                  </th>
-                  <th
-                    scope="col"
-                    className="px-6 py-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider"
-                  >
-                    Actions
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="bg-card divide-y divide-border">
-                {notifications.map((n) => (
-                  <tr
-                    key={n.id}
-                    className={n.read ? '' : 'bg-blue-50 dark:bg-blue-900/10 font-medium'}
-                  >
-                    <td className="px-6 py-4 whitespace-nowrap">
-                      {n.read ? (
-                        <div className="rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors border-transparent bg-secondary text-secondary-foreground flex items-center gap-1 w-fit">
-                          <CheckCheck className="h-3 w-3" />
-                          Read
-                        </div>
-                      ) : (
-                        <div className="rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors border-transparent bg-primary text-primary-foreground flex items-center gap-1 w-fit">
-                          <Bell className="h-3 w-3" />
-                          Unread
-                        </div>
-                      )}
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">{n.title}</td>
-                    <td className="px-6 py-4 text-sm text-muted-foreground">{n.message}</td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-muted-foreground">
-                      {n.date}
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap">
-                      {n.read ? (
-                        <span className="text-xs text-muted-foreground">Read</span>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => onMarkRead(n.id)}
-                          className="inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-medium ring-offset-background transition-colors border border-input bg-background hover:bg-accent hover:text-accent-foreground h-9 rounded-md px-3"
-                        >
-                          <Check className="mr-2 h-4 w-4" />
-                          Mark as Read
-                        </button>
-                      )}
-                    </td>
+          <>
+            {/* Compact mobile list */}
+            <div className="md:hidden space-y-3">
+              {notifications.map((n) => (
+                <div
+                  key={n.id}
+                  className={`rounded-lg border border-border p-3 min-w-0 ${
+                    n.read ? 'bg-background' : 'bg-blue-50 dark:bg-blue-900/10'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2 mb-2">
+                    {n.read ? (
+                      <span className="rounded-full border px-2 py-0.5 text-xs font-semibold border-transparent bg-secondary text-secondary-foreground inline-flex items-center gap-1 shrink-0">
+                        <CheckCheck className="h-3 w-3" />
+                        Read
+                      </span>
+                    ) : (
+                      <span className="rounded-full border px-2 py-0.5 text-xs font-semibold border-transparent bg-primary text-primary-foreground inline-flex items-center gap-1 shrink-0">
+                        <Bell className="h-3 w-3" />
+                        Unread
+                      </span>
+                    )}
+                    <span className="text-xs text-muted-foreground truncate">{n.date}</span>
+                  </div>
+                  <p className="text-sm font-semibold break-words">{n.title}</p>
+                  <p className="text-xs text-muted-foreground mt-1 break-words">{n.message}</p>
+                  {!n.read && (
+                    <div className="mt-2 pt-2 border-t border-border flex justify-end">
+                      <button
+                        type="button"
+                        onClick={() => onMarkRead(n.id)}
+                        className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap text-xs font-medium transition-colors border border-input bg-background hover:bg-accent hover:text-accent-foreground h-8 rounded-md px-2.5"
+                      >
+                        <Check className="h-3.5 w-3.5" />
+                        Mark Read
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+
+            {/* Desktop table */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="min-w-full divide-y divide-border">
+                <thead className="bg-muted">
+                  <tr>
+                    <th
+                      scope="col"
+                      className="px-6 py-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider"
+                    >
+                      Status
+                    </th>
+                    <th
+                      scope="col"
+                      className="px-6 py-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider"
+                    >
+                      Title
+                    </th>
+                    <th
+                      scope="col"
+                      className="px-6 py-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider"
+                    >
+                      Message
+                    </th>
+                    <th
+                      scope="col"
+                      className="px-6 py-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider"
+                    >
+                      Date
+                    </th>
+                    <th
+                      scope="col"
+                      className="px-6 py-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider"
+                    >
+                      Actions
+                    </th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="bg-card divide-y divide-border">
+                  {notifications.map((n) => (
+                    <tr
+                      key={n.id}
+                      className={n.read ? '' : 'bg-blue-50 dark:bg-blue-900/10 font-medium'}
+                    >
+                      <td className="px-6 py-4 whitespace-nowrap">
+                        {n.read ? (
+                          <div className="rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors border-transparent bg-secondary text-secondary-foreground flex items-center gap-1 w-fit">
+                            <CheckCheck className="h-3 w-3" />
+                            Read
+                          </div>
+                        ) : (
+                          <div className="rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors border-transparent bg-primary text-primary-foreground flex items-center gap-1 w-fit">
+                            <Bell className="h-3 w-3" />
+                            Unread
+                          </div>
+                        )}
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">{n.title}</td>
+                      <td className="px-6 py-4 text-sm text-muted-foreground">{n.message}</td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-muted-foreground">
+                        {n.date}
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap">
+                        {n.read ? (
+                          <span className="text-xs text-muted-foreground">Read</span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => onMarkRead(n.id)}
+                            className="inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-medium ring-offset-background transition-colors border border-input bg-background hover:bg-accent hover:text-accent-foreground h-9 rounded-md px-3"
+                          >
+                            <Check className="mr-2 h-4 w-4" />
+                            Mark as Read
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </div>
     </div>
