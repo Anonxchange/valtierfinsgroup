@@ -76,6 +76,9 @@ export default function App() {
     password: string;
   } | null>(null);
   const [auditLogs, setAuditLogs] = useState<AdminAuditLog[]>([]);
+  const [adminVerified, setAdminVerified] = useState<boolean>(false);
+  const adminVerifiedRef = useRef<boolean>(false);
+  const refreshSeqRef = useRef<number>(0);
   const activeIdRef = useRef<string>(platformState.activeMemberId);
 
   useEffect(() => {
@@ -86,21 +89,39 @@ export default function App() {
     platformState.members.find((m) => m.id === platformState.activeMemberId) ??
     platformState.members[0];
 
-  const refreshFromSupabase = useCallback(async () => {
+  const refreshFromSupabase = useCallback(async (preserveAdmin = false) => {
     if (!isSupabaseConfigured) return;
-    const loaded = await loadPlatformFromSupabase(activeIdRef.current);
+    const seq = ++refreshSeqRef.current;
+    const loaded = await loadPlatformFromSupabase(
+      activeIdRef.current,
+      preserveAdmin || adminVerifiedRef.current
+    );
+    // Ignore stale out-of-order responses
+    if (seq !== refreshSeqRef.current) return;
     if (loaded) {
+      const effectiveRole: MemberRole =
+        loaded.role === 'admin' || preserveAdmin || adminVerifiedRef.current
+          ? 'admin'
+          : 'member';
       setHasSupabaseSession(true);
-      setSupabaseRole(loaded.role);
+      setSupabaseRole(effectiveRole);
+      if (effectiveRole === 'admin') {
+        adminVerifiedRef.current = true;
+        setAdminVerified(true);
+      }
       setPlatformState(loaded.platform);
       savePlatformState(loaded.platform);
       const signedInProfile = loaded.platform.members.find(
         (m) => m.id === loaded.signedInMemberId
       );
-      if (loaded.role === 'admin') {
-        setAdminEmail(signedInProfile?.profile.email ?? '');
+      if (effectiveRole === 'admin') {
+        if (signedInProfile?.profile.email) {
+          setAdminEmail(signedInProfile.profile.email);
+        }
         const logs = await loadAdminAuditLogs();
-        setAuditLogs(logs);
+        if (seq === refreshSeqRef.current) {
+          setAuditLogs(logs);
+        }
       } else {
         setAuditLogs([]);
       }
@@ -127,6 +148,8 @@ export default function App() {
           setHasSupabaseSession(true);
           await refreshFromSupabase();
         } else {
+          adminVerifiedRef.current = false;
+          setAdminVerified(false);
           setHasSupabaseSession(false);
           setSupabaseRole(null);
           setAdminEmail('');
@@ -147,6 +170,8 @@ export default function App() {
         setHasSupabaseSession(true);
         void refreshFromSupabase();
       } else {
+        adminVerifiedRef.current = false;
+        setAdminVerified(false);
         setHasSupabaseSession(false);
         setSupabaseRole(null);
         setAdminEmail('');
@@ -219,12 +244,14 @@ export default function App() {
   }, []);
 
   const isAdminSessionActive = isSupabaseConfigured
-    ? hasSupabaseSession && supabaseRole === 'admin'
+    ? adminVerified || (hasSupabaseSession && supabaseRole === 'admin')
     : localAdminAuthenticated;
+
+  const isRolePending = isSupabaseConfigured && hasSupabaseSession && supabaseRole === null && !adminVerified;
 
   // Enforce Auth & Admin role guards across Member Portal and Admin Control Center
   useEffect(() => {
-    if (isSupabaseConfigured && !authInitialized) return;
+    if (isSupabaseConfigured && (!authInitialized || isRolePending)) return;
 
     if (page === 'admin') {
       if (!isAdminSessionActive) {
@@ -240,7 +267,7 @@ export default function App() {
       navigateTo('login');
       setNotice('Please sign in to access your Valtier Member Dashboard.');
     }
-  }, [page, authInitialized, hasSupabaseSession, isAdminSessionActive, navigateTo]);
+  }, [page, authInitialized, isRolePending, hasSupabaseSession, isAdminSessionActive, navigateTo]);
 
   const handleUnavailableRoute = useCallback(
     (label: string, path: string) => {
@@ -493,11 +520,13 @@ export default function App() {
       if (isSupabaseConfigured) {
         const res = await signInAdminWithSupabase(email, password);
         if (res.error) return res.error;
+        adminVerifiedRef.current = true;
+        setAdminVerified(true);
         setHasSupabaseSession(true);
         setSupabaseRole('admin');
         setAdminEmail(res.adminEmail || email);
         setHasAdminAccount(true);
-        await refreshFromSupabase();
+        await refreshFromSupabase(true);
         navigateTo('admin');
         setNotice('Administrator session verified.');
         return null;
@@ -533,10 +562,12 @@ export default function App() {
         if (res.requiresEmailConfirmation) {
           return { error: null, requiresEmailConfirmation: true };
         }
+        adminVerifiedRef.current = true;
+        setAdminVerified(true);
         setHasSupabaseSession(true);
         setSupabaseRole('admin');
         setAdminEmail(payload.email);
-        await refreshFromSupabase();
+        await refreshFromSupabase(true);
         navigateTo('admin');
         setNotice(`Administrator ${payload.fullName} initialized and signed in.`);
         return { error: null };
@@ -571,6 +602,8 @@ export default function App() {
   const handleAdminLogout = useCallback(() => {
     if (isSupabaseConfigured) {
       void signOutFromSupabase();
+      adminVerifiedRef.current = false;
+      setAdminVerified(false);
       setHasSupabaseSession(false);
       setSupabaseRole(null);
       setAdminEmail('');
@@ -585,6 +618,8 @@ export default function App() {
   const handleLogout = useCallback(() => {
     if (isSupabaseConfigured) {
       void signOutFromSupabase();
+      adminVerifiedRef.current = false;
+      setAdminVerified(false);
       setHasSupabaseSession(false);
       setSupabaseRole(null);
       setAdminEmail('');

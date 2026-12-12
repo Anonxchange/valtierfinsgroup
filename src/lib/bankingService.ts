@@ -283,6 +283,13 @@ export async function signInAdminWithSupabase(
     return { error: error ? error.message : 'Invalid administrator credentials.' };
   }
 
+  // Ensure auth_user_id is linked if admin profile was pre-seeded by email
+  try {
+    await supabase.rpc('ensure_own_profile');
+  } catch {
+    // Ignore if RPC is not installed yet
+  }
+
   const { data: verified, error: rpcError } = await supabase.rpc('verify_admin_access');
   const result = verified as {
     is_admin?: boolean;
@@ -565,7 +572,8 @@ export interface LoadedSupabasePlatform {
 }
 
 export async function loadPlatformFromSupabase(
-  preferredActiveId?: string
+  preferredActiveId?: string,
+  preserveAdminRole = false
 ): Promise<LoadedSupabasePlatform | null> {
   if (!supabase || !isSupabaseConfigured) return null;
   const client = supabase;
@@ -612,7 +620,20 @@ export async function loadPlatformFromSupabase(
   }
 
   if (profilesRes.error || !profilesRes.data || profilesRes.data.length === 0) {
-    // Graceful fallback from authenticated session so login never bounces back to /login
+    // Check if the authenticated user is a verified admin before building fallback
+    let resolvedRole: MemberRole = preserveAdminRole ? 'admin' : 'member';
+    if (resolvedRole !== 'admin') {
+      try {
+        const { data: verified } = await client.rpc('verify_admin_access');
+        if ((verified as { is_admin?: boolean } | null)?.is_admin) {
+          resolvedRole = 'admin';
+        }
+      } catch {
+        // Ignore if RPC unavailable
+      }
+    }
+
+    // Graceful fallback from authenticated session so login never bounces back
     const meta = (session.user.user_metadata ?? {}) as Record<string, unknown>;
     const email = session.user.email ?? 'member@valtierfingroup.com';
     const firstName =
@@ -622,7 +643,9 @@ export async function loadPlatformFromSupabase(
     const lastName =
       typeof meta.last_name === 'string' && meta.last_name.trim()
         ? meta.last_name.trim()
-        : 'Member';
+        : resolvedRole === 'admin'
+          ? 'Admin'
+          : 'Member';
     const fullName = `${firstName} ${lastName}`.trim();
     const username =
       typeof meta.username === 'string' && meta.username.trim()
@@ -634,7 +657,7 @@ export async function loadPlatformFromSupabase(
 
     const fallbackMember: MemberRecord = {
       id: fallbackId,
-      role: 'member',
+      role: resolvedRole,
       memberStatus: 'Active',
       createdAt: todayIso,
       isAuthenticated: true,
@@ -677,7 +700,7 @@ export async function loadPlatformFromSupabase(
       notifications: [],
       tickets: [],
       kyc: {
-        status: 'Pending Review',
+        status: resolvedRole === 'admin' ? 'Approved' : 'Pending Review',
         approvedDate: '',
         ssn: '',
         frontFileName: '',
@@ -690,7 +713,7 @@ export async function loadPlatformFromSupabase(
         members: [fallbackMember],
         activeMemberId: fallbackId,
       },
-      role: 'member',
+      role: resolvedRole,
       signedInMemberId: fallbackId,
     };
   }
