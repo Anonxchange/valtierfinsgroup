@@ -402,6 +402,96 @@ $$;
 
 grant execute on function public.has_admin_account() to anon, authenticated;
 
+-- Self-healing profile linker/provisioner for authenticated users signing in
+create or replace function public.ensure_own_profile()
+returns text
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_email text;
+  v_meta jsonb;
+  v_profile_id text;
+  v_first text;
+  v_last text;
+  v_full text;
+  v_username text;
+  v_suffix text;
+  v_acc_sav text;
+  v_acc_chk text;
+  v_sav_id text;
+  v_chk_id text;
+begin
+  if v_uid is null then
+    raise exception 'Authentication required.';
+  end if;
+
+  select id into v_profile_id
+  from public.profiles
+  where auth_user_id = v_uid
+  limit 1;
+
+  if v_profile_id is not null then
+    return v_profile_id;
+  end if;
+
+  select email, raw_user_meta_data
+  into v_email, v_meta
+  from auth.users
+  where id = v_uid;
+
+  if v_email is null then
+    raise exception 'Auth user record not found.';
+  end if;
+
+  select id into v_profile_id
+  from public.profiles
+  where lower(email) = lower(v_email)
+  limit 1;
+
+  if v_profile_id is not null then
+    update public.profiles
+    set auth_user_id = v_uid
+    where id = v_profile_id;
+    return v_profile_id;
+  end if;
+
+  v_profile_id := 'mem-' || replace(gen_random_uuid()::text, '-', '');
+  v_first := coalesce(nullif(trim(v_meta ->> 'first_name'), ''), split_part(v_email, '@', 1));
+  v_last := coalesce(nullif(trim(v_meta ->> 'last_name'), ''), 'Member');
+  v_full := trim(v_first || ' ' || v_last);
+  v_username := coalesce(
+    nullif(trim(v_meta ->> 'username'), ''),
+    regexp_replace(lower(split_part(v_email, '@', 1)), '[^a-z0-9]', '', 'g')
+  );
+  v_suffix := lpad((floor(random() * 900000) + 100000)::int::text, 6, '0');
+  v_acc_sav := '1000' || v_suffix;
+  v_acc_chk := '1001' || v_suffix;
+  v_sav_id := v_profile_id || '-a1';
+  v_chk_id := v_profile_id || '-a2';
+
+  insert into public.profiles (
+    id, auth_user_id, role, member_status, first_name, last_name, full_name,
+    username, email, client_number, primary_account_id, kyc_status
+  ) values (
+    v_profile_id, v_uid, 'member', 'Active', v_first, v_last, v_full,
+    v_username, v_email, 'C-' || v_suffix, v_sav_id, 'Pending Review'
+  );
+
+  insert into public.bank_accounts (
+    id, member_id, name, type, account_number, masked_number, iban, balance, status
+  ) values
+    (v_sav_id, v_profile_id, 'Savings', 'Savings', v_acc_sav, '**** ' || right(v_acc_sav, 4), 'US89 VALT 2514 8057 60' || v_suffix, 0.00, 'Active'),
+    (v_chk_id, v_profile_id, 'Checking', 'Checking', v_acc_chk, '**** ' || right(v_acc_chk, 4), 'US89 VALT 2514 8057 61' || v_suffix, 0.00, 'Active');
+
+  return v_profile_id;
+end;
+$$;
+
+grant execute on function public.ensure_own_profile() to authenticated;
+
 -- Dedicated Admin Login verification RPC: confirms active admin role and logs sign-in
 create or replace function public.verify_admin_access()
 returns jsonb

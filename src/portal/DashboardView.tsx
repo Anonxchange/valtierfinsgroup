@@ -66,7 +66,20 @@ export function DashboardView({
   const [reqNote, setReqNote] = useState('');
 
   const primaryAccount: BankAccount =
-    state.accounts.find((a) => a.id === state.primaryAccountId) ?? state.accounts[0];
+    state.accounts.find((a) => a.id === state.primaryAccountId) ??
+    state.accounts[0] ?? {
+      id: 'default-savings',
+      name: 'Savings',
+      type: 'Savings',
+      accountNumber: '1000000000',
+      maskedNumber: '**** 0000',
+      routingNumber: '251480576',
+      iban: 'US89 VALT 2514 8057 6000 0000',
+      swift: 'VALTUS33',
+      balance: 0,
+      status: 'Active',
+      openedAt: new Date().toISOString().slice(0, 10),
+    };
 
   // Match app_c6295111.html summary calculations (December monthly deposits/expenses)
   const monthlyDeposits = state.transactions

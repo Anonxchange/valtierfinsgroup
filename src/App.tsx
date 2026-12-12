@@ -124,6 +124,7 @@ export default function App() {
         } = await client.auth.getSession();
         if (!mounted) return;
         if (session?.user) {
+          setHasSupabaseSession(true);
           await refreshFromSupabase();
         } else {
           setHasSupabaseSession(false);
@@ -143,6 +144,7 @@ export default function App() {
     } = client.auth.onAuthStateChange((_event, session) => {
       if (!mounted) return;
       if (session?.user) {
+        setHasSupabaseSession(true);
         void refreshFromSupabase();
       } else {
         setHasSupabaseSession(false);
@@ -289,6 +291,7 @@ export default function App() {
       if (isSupabaseConfigured) {
         const { error } = await signInWithSupabase(email, password);
         if (error) return error;
+        setHasSupabaseSession(true);
         await refreshFromSupabase();
         navigateTo('dashboard');
         setNotice('Signed in to Valtier Digital Banking.');
@@ -353,6 +356,7 @@ export default function App() {
           );
           return null;
         }
+        setHasSupabaseSession(true);
         await refreshFromSupabase();
         navigateTo('dashboard');
         setNotice(`Welcome, ${fullName}! Your Valtier account is active.`);
@@ -489,6 +493,8 @@ export default function App() {
       if (isSupabaseConfigured) {
         const res = await signInAdminWithSupabase(email, password);
         if (res.error) return res.error;
+        setHasSupabaseSession(true);
+        setSupabaseRole('admin');
         setAdminEmail(res.adminEmail || email);
         setHasAdminAccount(true);
         await refreshFromSupabase();
@@ -527,6 +533,8 @@ export default function App() {
         if (res.requiresEmailConfirmation) {
           return { error: null, requiresEmailConfirmation: true };
         }
+        setHasSupabaseSession(true);
+        setSupabaseRole('admin');
         setAdminEmail(payload.email);
         await refreshFromSupabase();
         navigateTo('admin');
