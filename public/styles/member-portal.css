@@ -65,18 +65,30 @@
 }
 
 .cbm-root .cbm-shell {
-  max-width: 480px;
+  max-width: 520px;
   margin: 0 auto;
   min-height: 100vh;
-  padding-bottom: 92px;
+  padding-bottom: 98px;
   position: relative;
   z-index: 1;
+  background: var(--bg);
 }
 
-@media (min-width: 900px) {
+@media (min-width: 600px) {
+  .cbm-root {
+    background: #e9ecf2;
+  }
+
+  .cbm-root[data-theme="dark"] {
+    background: #070911;
+  }
+
   .cbm-root .cbm-shell {
-    max-width: 980px;
-    padding-bottom: 104px;
+    box-shadow: 0 0 0 1px var(--ln), 0 20px 50px rgba(15, 23, 42, 0.08);
+  }
+
+  .cbm-root[data-theme="dark"] .cbm-shell {
+    box-shadow: 0 0 0 1px var(--ln), 0 20px 50px rgba(0, 0, 0, 0.42);
   }
 }
 
@@ -98,10 +110,10 @@
     ),
     url("/images/valtier/portal-hero-bg.jpg") center / cover no-repeat;
   color: #ffffff;
-  border-radius: 0 0 32px 32px;
+  border-radius: 0 0 14px 14px;
   padding-top: calc(14px + env(safe-area-inset-top, 0px));
   padding-bottom: 78px;
-  box-shadow: 0 14px 32px rgba(10, 32, 110, 0.24);
+  box-shadow: 0 12px 28px rgba(10, 32, 110, 0.22);
   overflow: visible;
 }
 
@@ -440,15 +452,6 @@
   display: flex;
   flex-direction: column;
   gap: 14px;
-}
-
-@media (min-width: 900px) {
-  .cbm-root .cbm-dash-grid {
-    display: grid;
-    grid-template-columns: 1.15fr 1fr;
-    gap: 16px;
-    align-items: start;
-  }
 }
 
 .cbm-root .cbm-card {
@@ -1420,28 +1423,32 @@
   flex: none;
 }
 
-/* Fixed Frosted Bottom 5-Tab Bar */
+/* Fixed Frosted Bottom 5-Tab Bar with Gently Curved Edges */
 .cbm-root nav.cbm-nav {
   position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  padding: 8px 6px calc(10px + env(safe-area-inset-bottom, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+  width: calc(100% - 24px);
+  max-width: 492px;
+  padding: 6px 8px;
+  border-radius: 18px;
   background: rgba(255, 255, 255, 0.94);
   backdrop-filter: blur(14px);
-  border-top: 1px solid var(--ln);
+  border: 1px solid var(--ln);
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.14);
   display: flex;
   justify-content: center;
   z-index: 35;
 }
 
 .cbm-root[data-theme="dark"] nav.cbm-nav {
-  background: rgba(15, 19, 34, 0.94);
+  background: rgba(18, 22, 38, 0.94);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.44);
 }
 
 .cbm-root .cbm-nav-inner {
   width: 100%;
-  max-width: 480px;
   display: grid;
   grid-template-columns: repeat(5, 1fr);
   gap: 2px;
@@ -1457,11 +1464,12 @@
   font-size: 10.5px;
   font-weight: 600;
   color: var(--mute);
-  border-radius: 10px;
+  border-radius: 12px;
   background: transparent;
-  transition: color 0.15s ease;
+  transition: color 0.15s ease, background-color 0.15s ease;
 }
 
 .cbm-root nav.cbm-nav button.on {
   color: var(--pri);
+  background: var(--pri-soft);
 }
