@@ -45,6 +45,7 @@ import {
   formatIbanFromAccount,
   formatNow,
   generateUniqueAccountNumber,
+  isSafeAvatarUrl,
   loadPlatformState,
   savePlatformState,
 } from './types/banking';
@@ -925,6 +926,15 @@ export default function App() {
           activePage={page}
           state={activeMember}
           cryptoAddresses={platformState.cryptoAddresses}
+          memberAvatars={platformState.members
+            .filter((m) => isSafeAvatarUrl(m.profile.avatarUrl))
+            .map((m) => ({
+              name: m.profile.fullName,
+              firstName: m.profile.firstName,
+              email: m.profile.email,
+              accountNumbers: m.accounts.map((a) => a.accountNumber).filter(Boolean),
+              avatarUrl: m.profile.avatarUrl || '',
+            }))}
           onChangeState={updatePortalState}
           isDark={isDark}
           language={language}

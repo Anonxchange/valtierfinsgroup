@@ -3400,3 +3400,31 @@
   }
 }
 
+/* Widget & Transfer Profile Picture Icons */
+.cbm-root .cbm-widget-av {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: var(--pri-soft);
+  color: var(--pri);
+  display: grid;
+  place-items: center;
+  margin: 0 auto 6px;
+  position: relative;
+}
+
+.cbm-root .cbm-widget-av.has-photo,
+.cbm-root .cbm-tx-av.has-photo,
+.cbm-root .cbm-payee-av.has-photo {
+  padding: 0;
+  background: var(--pan);
+  box-shadow: inset 0 0 0 1px var(--ln);
+}
+
+.cbm-root .cbm-widget-av.has-photo .cbm-avatar-img,
+.cbm-root .cbm-tx-av.has-photo .cbm-avatar-img,
+.cbm-root .cbm-payee-av.has-photo .cbm-avatar-img {
+  border: 1.5px solid var(--ln);
+}
+
+

@@ -91,10 +91,19 @@ import {
   ValtierMonogram,
 } from './ValtierIcons';
 
+export interface MemberAvatarEntry {
+  name: string;
+  firstName?: string;
+  email?: string;
+  accountNumbers?: string[];
+  avatarUrl: string;
+}
+
 export interface MemberMobilePortalProps {
   activePage: PortalPageId;
   state: BankingPortalState;
   cryptoAddresses: CryptoDepositAddress[];
+  memberAvatars?: MemberAvatarEntry[];
   preselectedTransferSource?: string;
   isDark: boolean;
   language: string;
@@ -196,6 +205,7 @@ export function MemberMobilePortal({
   activePage,
   state,
   cryptoAddresses,
+  memberAvatars = [],
   preselectedTransferSource,
   isDark,
   language,
@@ -230,6 +240,7 @@ export function MemberMobilePortal({
   const [searchQuery, setSearchQuery] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
   const [avatarLoadFailed, setAvatarLoadFailed] = useState(false);
+  const [failedAvatarUrls, setFailedAvatarUrls] = useState<Record<string, boolean>>({});
   const profileDropRef = useRef<HTMLDivElement | null>(null);
   const searchWrapRef = useRef<HTMLDivElement | null>(null);
 
@@ -238,6 +249,62 @@ export function MemberMobilePortal({
   }, [state.profile.avatarUrl]);
 
   const hasValidAvatar = !avatarLoadFailed && isSafeAvatarUrl(state.profile.avatarUrl);
+
+  const markAvatarUrlFailed = (url: string) => {
+    if (url === state.profile.avatarUrl) {
+      setAvatarLoadFailed(true);
+    } else {
+      setFailedAvatarUrls((prev) => (prev[url] ? prev : { ...prev, [url]: true }));
+    }
+  };
+
+  /* Resolve recipient member profile picture or fallback to logged-in user's profile picture (including internal accounts) */
+  const resolveEntityAvatarUrl = (opts?: {
+    label?: string;
+    description?: string;
+    toAccount?: string;
+    isInternal?: boolean;
+  }): string | null => {
+    const labelLower = (opts?.label || '').trim().toLowerCase();
+    const descLower = (opts?.description || '').trim().toLowerCase();
+    const toLower = (opts?.toAccount || '').trim().toLowerCase();
+
+    if (!opts?.isInternal && memberAvatars.length > 0) {
+      const matchedMember = memberAvatars.find((entry) => {
+        if (!isSafeAvatarUrl(entry.avatarUrl) || failedAvatarUrls[entry.avatarUrl]) return false;
+        const full = entry.name.trim().toLowerCase();
+        const first = (entry.firstName || '').trim().toLowerCase();
+        const email = (entry.email || '').trim().toLowerCase();
+        if (full && (labelLower === full || descLower.includes(full) || toLower.includes(full))) {
+          return true;
+        }
+        if (email && (labelLower === email || descLower.includes(email) || toLower.includes(email))) {
+          return true;
+        }
+        if (
+          first &&
+          first.length >= 3 &&
+          (labelLower === first || toLower.startsWith(first))
+        ) {
+          return true;
+        }
+        if (
+          entry.accountNumbers?.some(
+            (acct) => acct && (toLower.includes(acct.toLowerCase()) || descLower.includes(acct.toLowerCase()))
+          )
+        ) {
+          return true;
+        }
+        return false;
+      });
+      if (matchedMember) return matchedMember.avatarUrl;
+    }
+
+    if (hasValidAvatar && state.profile.avatarUrl) {
+      return state.profile.avatarUrl;
+    }
+    return null;
+  };
 
   const renderAvatarContent = (iconSize: number, active?: boolean) =>
     hasValidAvatar ? (
@@ -635,29 +702,64 @@ export function MemberMobilePortal({
     [filteredTransactions]
   );
 
-  /* Recent payees extracted from real outgoing transactions */
+  /* Recent payees extracted from real outgoing transactions (including internal accounts) */
   const recentPayees = useMemo(() => {
     const seen = new Set<string>();
-    const list: { name: string; initial: string; color: string }[] = [];
+    const list: {
+      name: string;
+      fullName: string;
+      initial: string;
+      color: string;
+      avatarUrl: string | null;
+      isInternal: boolean;
+      targetAccountId?: string;
+    }[] = [];
+
     for (const tx of state.transactions ?? []) {
       if (tx.amount < 0) {
-        const cleaned = (tx.description || '')
-          .replace(/^(Transfer to|Wire to|Withdrawal to|Bill Payment —|Payment to)\s+/i, '')
-          .trim();
+        const toAcctText = (tx.toAccount || '').trim();
+        const matchedOwnAcc = state.accounts.find(
+          (a) =>
+            (toAcctText &&
+              (toAcctText.toLowerCase().includes(a.maskedNumber.toLowerCase()) ||
+                toAcctText.toLowerCase().startsWith(a.name.toLowerCase()))) ||
+            (tx.description || '').toLowerCase().includes('internal account transfer')
+        );
+        const isInternal = Boolean(
+          matchedOwnAcc &&
+            (toAcctText.toLowerCase().includes(matchedOwnAcc.maskedNumber.toLowerCase()) ||
+              (tx.description || '').toLowerCase().includes('internal'))
+        );
+
+        const cleaned = isInternal && matchedOwnAcc
+          ? matchedOwnAcc.name
+          : (tx.description || '')
+              .replace(/^(Transfer to|Wire to|Withdrawal to|Bill Payment —|Payment to)\s+/i, '')
+              .trim();
         const label = cleaned.split(/[·—(]/)[0].trim();
+
         if (label && label.length >= 2 && !seen.has(label.toLowerCase())) {
           seen.add(label.toLowerCase());
           list.push({
             name: label.length > 12 ? `${label.slice(0, 11)}…` : label,
+            fullName: label,
             initial: label[0].toUpperCase(),
             color: PAYEE_COLORS[list.length % PAYEE_COLORS.length],
+            avatarUrl: resolveEntityAvatarUrl({
+              label,
+              description: tx.description,
+              toAccount: tx.toAccount,
+              isInternal,
+            }),
+            isInternal,
+            targetAccountId: isInternal ? matchedOwnAcc?.id : undefined,
           });
         }
       }
       if (list.length >= 5) break;
     }
     return list;
-  }, [state.transactions]);
+  }, [state.transactions, state.accounts, state.profile.avatarUrl, hasValidAvatar, memberAvatars, failedAvatarUrls]);
 
 
 
@@ -1359,6 +1461,16 @@ export function MemberMobilePortal({
         : tx.status === 'pending'
           ? 'Pending'
           : 'Declined';
+    const isInternalTx =
+      (tx.description || '').toLowerCase().includes('internal') ||
+      state.accounts.some(
+        (a) => tx.toAccount && tx.toAccount.includes(a.maskedNumber)
+      );
+    const txAvatarUrl = resolveEntityAvatarUrl({
+      description: tx.description,
+      toAccount: tx.toAccount,
+      isInternal: isInternalTx,
+    });
     return (
       <button
         key={tx.id}
@@ -1367,13 +1479,22 @@ export function MemberMobilePortal({
         onClick={() => setReceiptTx(tx)}
       >
         <div
-          className="cbm-tx-av"
+          className={`cbm-tx-av${txAvatarUrl ? ' has-photo' : ''}`}
           style={{
             background: isCredit ? 'rgba(13, 138, 95, 0.12)' : 'var(--pri-soft)',
             color: isCredit ? 'var(--green)' : 'var(--pri)',
           }}
         >
-          {(tx.description || 'V')[0].toUpperCase()}
+          {txAvatarUrl ? (
+            <img
+              src={txAvatarUrl}
+              alt={tx.description || 'Account holder'}
+              className="cbm-avatar-img"
+              onError={() => markAvatarUrlFailed(txAvatarUrl)}
+            />
+          ) : (
+            (tx.description || 'V')[0].toUpperCase()
+          )}
           <span
             className="cbm-tx-subbadge"
             style={{
@@ -2399,78 +2520,92 @@ export function MemberMobilePortal({
                     </motion.button>
 
                     {/* Widget 4: Quick Send / Member Card */}
-                    <div className="cbm-widget" style={{ alignItems: 'center', textAlign: 'center' }}>
-                      <div>
-                        <div
-                          style={{
-                            width: 44,
-                            height: 44,
-                            borderRadius: '50%',
-                            background: 'var(--pri-soft)',
-                            color: 'var(--pri)',
-                            display: 'grid',
-                            placeItems: 'center',
-                            margin: '0 auto 6px',
-                          }}
-                        >
-                          <IconProfile size={20} active />
-                        </div>
-                        <div
-                          style={{
-                            fontWeight: 600,
-                            fontSize: 14,
-                            color: 'var(--ink)',
-                            maxWidth: 130,
-                            overflow: 'hidden',
-                            textOverflow: 'ellipsis',
-                            whiteSpace: 'nowrap',
-                          }}
-                        >
-                          {recentPayees[0]?.name || state.profile.firstName || 'Quick Send'}
-                        </div>
-                      </div>
-                      <div
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          gap: 10,
-                          marginTop: 10,
-                        }}
-                      >
-                        <motion.button
-                          type="button"
-                          whileTap={{ scale: 0.92 }}
-                          aria-label="Wire transfer"
-                          onClick={() => onNavigate('wire-transfer')}
-                          style={{
-                            width: 34,
-                            height: 34,
-                            borderRadius: '50%',
-                            display: 'grid',
-                            placeItems: 'center',
-                            color: 'var(--sub)',
-                          }}
-                        >
-                          <IconWire size={17} />
-                        </motion.button>
-                        <motion.button
-                          type="button"
-                          whileTap={{ scale: 0.92 }}
-                          aria-label="Send money"
-                          onClick={() => onNavigate('transfers')}
-                          style={{
-                            width: 42,
-                            height: 42,
-                            borderRadius: '50%',
-                            background: 'var(--pri-soft)',
-                            color: 'var(--pri)',
-                            display: 'grid',
-                            placeItems: 'center',
-                          }}
-                        >
-                          <IconArrowUp size={20} />
-                        </motion.button>
+                    {(() => {
+                      const topPayee = recentPayees[0];
+                      const quickAvatarUrl =
+                        topPayee?.avatarUrl ||
+                        (hasValidAvatar ? state.profile.avatarUrl || null : null);
+                      return (
+                        <div className="cbm-widget" style={{ alignItems: 'center', textAlign: 'center' }}>
+                          <div>
+                            <div className={`cbm-widget-av${quickAvatarUrl ? ' has-photo' : ''}`}>
+                              {quickAvatarUrl ? (
+                                <img
+                                  src={quickAvatarUrl}
+                                  alt={topPayee?.fullName || state.profile.fullName}
+                                  className="cbm-avatar-img"
+                                  onError={() => markAvatarUrlFailed(quickAvatarUrl)}
+                                />
+                              ) : (
+                                <IconProfile size={20} active />
+                              )}
+                            </div>
+                            <div
+                              style={{
+                                fontWeight: 600,
+                                fontSize: 14,
+                                color: 'var(--ink)',
+                                maxWidth: 130,
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                                whiteSpace: 'nowrap',
+                              }}
+                            >
+                              {topPayee?.name || state.profile.firstName || 'Quick Send'}
+                            </div>
+                          </div>
+                          <div
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              gap: 10,
+                              marginTop: 10,
+                            }}
+                          >
+                            <motion.button
+                              type="button"
+                              whileTap={{ scale: 0.92 }}
+                              aria-label="Wire transfer"
+                              onClick={() => onNavigate('wire-transfer')}
+                              style={{
+                                width: 34,
+                                height: 34,
+                                borderRadius: '50%',
+                                display: 'grid',
+                                placeItems: 'center',
+                                color: 'var(--sub)',
+                              }}
+                            >
+                              <IconWire size={17} />
+                            </motion.button>
+                            <motion.button
+                              type="button"
+                              whileTap={{ scale: 0.92 }}
+                              aria-label="Send money"
+                              onClick={() => {
+                                if (topPayee?.isInternal && topPayee.targetAccountId) {
+                                  setSendMode('internal');
+                                  setTargetAccountId(topPayee.targetAccountId);
+                                } else if (topPayee) {
+                                  setRecipientName(topPayee.fullName);
+                                  setSendMode('local');
+                                }
+                                setTransferSubTab('send');
+                                onNavigate('transfers');
+                              }}
+                              style={{
+                                width: 42,
+                                height: 42,
+                                borderRadius: '50%',
+                                background: 'var(--pri-soft)',
+                                color: 'var(--pri)',
+                                display: 'grid',
+                                placeItems: 'center',
+                              }}
+                            >
+                              <IconArrowUp size={20} />
+                            </motion.button>
                         <motion.button
                           type="button"
                           whileTap={{ scale: 0.92 }}
@@ -2488,10 +2623,12 @@ export function MemberMobilePortal({
                             color: 'var(--sub)',
                           }}
                         >
-                          <IconArrowDown size={17} />
-                        </motion.button>
-                      </div>
-                    </div>
+                              <IconArrowDown size={17} />
+                            </motion.button>
+                          </div>
+                        </div>
+                      );
+                    })()}
                   </div>
                 </div>
 
@@ -2545,7 +2682,17 @@ export function MemberMobilePortal({
                         </button>
                       </div>
                     ) : (
-                      pendingTransactions.slice(0, 3).map((tx) => (
+                      pendingTransactions.slice(0, 3).map((tx) => {
+                        const pendingAvatarUrl = resolveEntityAvatarUrl({
+                          description: tx.description,
+                          toAccount: tx.toAccount,
+                          isInternal:
+                            (tx.description || '').toLowerCase().includes('internal') ||
+                            state.accounts.some(
+                              (a) => tx.toAccount && tx.toAccount.includes(a.maskedNumber)
+                            ),
+                        });
+                        return (
                         <button
                           key={tx.id}
                           type="button"
@@ -2553,10 +2700,19 @@ export function MemberMobilePortal({
                           onClick={() => setReceiptTx(tx)}
                         >
                           <div
-                            className="cbm-tx-av"
+                            className={`cbm-tx-av${pendingAvatarUrl ? ' has-photo' : ''}`}
                             style={{ background: 'var(--pri)', color: '#fff' }}
                           >
-                            {(tx.description || 'P')[0].toUpperCase()}
+                            {pendingAvatarUrl ? (
+                              <img
+                                src={pendingAvatarUrl}
+                                alt={tx.description || 'Pending transfer'}
+                                className="cbm-avatar-img"
+                                onError={() => markAvatarUrlFailed(pendingAvatarUrl)}
+                              />
+                            ) : (
+                              (tx.description || 'P')[0].toUpperCase()
+                            )}
                           </div>
                           <div style={{ minWidth: 0, flex: 1 }}>
                             <div
@@ -2579,7 +2735,8 @@ export function MemberMobilePortal({
                             {formatCurrency(Math.abs(tx.amount))}
                           </div>
                         </button>
-                      ))
+                        );
+                      })
                     )}
                   </div>
 
@@ -2715,18 +2872,35 @@ export function MemberMobilePortal({
                       ) : (
                         recentPayees.map((p) => (
                           <button
-                            key={p.name}
+                            key={p.fullName}
                             type="button"
                             className="cbm-payee-btn"
                             onClick={() => {
-                              setRecipientName(p.name.replace('…', ''));
-                              setSendMode('local');
+                              if (p.isInternal && p.targetAccountId) {
+                                setSendMode('internal');
+                                setTargetAccountId(p.targetAccountId);
+                              } else {
+                                setRecipientName(p.fullName);
+                                setSendMode('local');
+                              }
                               setTransferSubTab('send');
                               onNavigate('transfers');
                             }}
                           >
-                            <span className="cbm-payee-av" style={{ background: p.color }}>
-                              {p.initial}
+                            <span
+                              className={`cbm-payee-av${p.avatarUrl ? ' has-photo' : ''}`}
+                              style={{ background: p.avatarUrl ? 'var(--pan)' : p.color }}
+                            >
+                              {p.avatarUrl ? (
+                                <img
+                                  src={p.avatarUrl}
+                                  alt={p.fullName}
+                                  className="cbm-avatar-img"
+                                  onError={() => markAvatarUrlFailed(p.avatarUrl!)}
+                                />
+                              ) : (
+                                p.initial
+                              )}
                               <span className="cbm-payee-v">
                                 <ValtierMonogram size={10} variant="solid" />
                               </span>

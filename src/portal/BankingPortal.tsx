@@ -15,12 +15,13 @@ import {
   VirtualCard,
 } from '../types/banking';
 import { PageId, PortalPageId } from '../types/routes';
-import { MemberMobilePortal } from './MemberMobilePortal';
+import { MemberAvatarEntry, MemberMobilePortal } from './MemberMobilePortal';
 
 interface BankingPortalProps {
   activePage: PortalPageId;
   state: BankingPortalState;
   cryptoAddresses: CryptoDepositAddress[];
+  memberAvatars?: MemberAvatarEntry[];
   onChangeState: (updater: (prev: BankingPortalState) => BankingPortalState) => void;
   isDark: boolean;
   language: string;
@@ -43,6 +44,7 @@ export function BankingPortal({
   activePage,
   state,
   cryptoAddresses,
+  memberAvatars,
   onChangeState,
   isDark,
   language,
@@ -617,6 +619,7 @@ export function BankingPortal({
       activePage={activePage}
       state={state}
       cryptoAddresses={cryptoAddresses}
+      memberAvatars={memberAvatars}
       preselectedTransferSource={preselectedTransferSource}
       isDark={isDark}
       language={language}
