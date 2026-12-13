@@ -35,6 +35,7 @@ import {
   MetallicVirtualCard,
   MiniMetallicCard,
 } from './SwissPortalCraft';
+import { SwissExpenseAnalytics } from './SwissExpenseAnalytics';
 import {
   IconArrowDown,
   IconArrowDownLeft,
@@ -261,6 +262,7 @@ export function MemberMobilePortal({
   const [txFilter, setTxFilter] = useState<'all' | 'in' | 'out' | 'pending'>(
     activePage === 'pending-transactions' ? 'pending' : 'all'
   );
+  const [txCategoryFilter, setTxCategoryFilter] = useState<string | null>(null);
   const [receiptTx, setReceiptTx] = useState<BankTransaction | null>(null);
 
   /* Transfer Hub mode & deposit tab */
@@ -460,11 +462,28 @@ export function MemberMobilePortal({
   const recentPreview = useMemo(() => state.transactions.slice(0, 3), [state.transactions]);
 
   const filteredTransactions = useMemo(() => {
-    if (txFilter === 'in') return state.transactions.filter((t) => t.amount >= 0);
-    if (txFilter === 'out') return state.transactions.filter((t) => t.amount < 0);
-    if (txFilter === 'pending') return state.transactions.filter((t) => t.status === 'pending');
-    return state.transactions;
-  }, [state.transactions, txFilter]);
+    let base = state.transactions;
+    if (txFilter === 'in') base = base.filter((t) => t.amount >= 0);
+    else if (txFilter === 'out') base = base.filter((t) => t.amount < 0);
+    else if (txFilter === 'pending') base = base.filter((t) => t.status === 'pending');
+
+    if (txCategoryFilter) {
+      const resolveCat = (tx: BankTransaction) => {
+        const raw = (tx.category || '').trim();
+        if (raw) return raw;
+        if (tx.type === 'wire transfer') return 'Wire Transfers';
+        if (tx.type === 'withdrawal') return 'Withdrawals';
+        if (tx.type === 'payment') return 'Bill Payments';
+        return 'Transfers';
+      };
+      if (txCategoryFilter !== 'Other') {
+        base = base.filter((t) => t.amount < 0 && resolveCat(t) === txCategoryFilter);
+      } else {
+        base = base.filter((t) => t.amount < 0);
+      }
+    }
+    return base;
+  }, [state.transactions, txFilter, txCategoryFilter]);
 
   const filteredGroups = useMemo(
     () => groupTransactions(filteredTransactions),
@@ -2810,16 +2829,34 @@ export function MemberMobilePortal({
             </section>
           )}
 
-          {/* SCREEN 3: TRANSACTIONS / ACTIVITY */}
+          {/* SCREEN 3: TRANSACTIONS / ACTIVITY + FULL SWISS EXPENSE ANALYTICS */}
           {isTxArea && (
             <section className="scr">
               <h1>Transactions</h1>
-              <div className="flt">
+
+              <SwissExpenseAnalytics
+                transactions={state.transactions}
+                hideBalances={hideBalances}
+                selectedCategory={txCategoryFilter}
+                onSelectCategory={(cat) => {
+                  setTxCategoryFilter(cat);
+                  if (cat && txFilter === 'in') {
+                    setTxFilter('out');
+                  }
+                }}
+                onStartTransfer={() => {
+                  setTransferSubTab('send');
+                  onNavigate('transfers');
+                }}
+              />
+
+              <div className="flt" style={{ marginTop: 14 }}>
                 <button
                   type="button"
                   className={txFilter === 'all' ? 'on' : ''}
                   onClick={() => {
                     setTxFilter('all');
+                    setTxCategoryFilter(null);
                     if (activePage !== 'transaction-history') onNavigate('transaction-history');
                   }}
                 >
@@ -2828,7 +2865,10 @@ export function MemberMobilePortal({
                 <button
                   type="button"
                   className={txFilter === 'in' ? 'on' : ''}
-                  onClick={() => setTxFilter('in')}
+                  onClick={() => {
+                    setTxFilter('in');
+                    setTxCategoryFilter(null);
+                  }}
                 >
                   Money in
                 </button>
@@ -2842,13 +2882,31 @@ export function MemberMobilePortal({
                 <button
                   type="button"
                   className={txFilter === 'pending' ? 'on' : ''}
-                  onClick={() => setTxFilter('pending')}
+                  onClick={() => {
+                    setTxFilter('pending');
+                    setTxCategoryFilter(null);
+                  }}
                 >
                   Pending{pendingCount > 0 ? ` (${pendingCount})` : ''}
                 </button>
               </div>
 
-              <div className="tl" style={{ marginTop: 14 }}>
+              {txCategoryFilter && (
+                <div className="cbm-exp-active-filter">
+                  <span>
+                    Showing expenses in <b>{txCategoryFilter}</b> ({filteredTransactions.length})
+                  </span>
+                  <button
+                    type="button"
+                    className="cbm-exp-clear-btn"
+                    onClick={() => setTxCategoryFilter(null)}
+                  >
+                    Show all
+                  </button>
+                </div>
+              )}
+
+              <div className="tl" style={{ marginTop: 12 }}>
                 {filteredGroups.length === 0 ? (
                   <div style={{ padding: '28px 10px', textAlign: 'center', color: 'var(--mute)' }}>
                     No transactions match this filter.
