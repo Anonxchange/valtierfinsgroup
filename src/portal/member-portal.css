@@ -171,11 +171,13 @@
 .cbm-root .cbm-icon-btn {
   width: 40px;
   height: 40px;
+  aspect-ratio: 1 / 1;
   border-radius: 50%;
   display: grid;
   place-items: center;
   position: relative;
   flex: none;
+  flex-shrink: 0;
   padding: 0;
   transition: transform 0.15s ease, background-color 0.15s ease;
 }
@@ -423,12 +425,15 @@
 .cbm-root .cbm-profile-drop-avatar {
   width: 42px;
   height: 42px;
+  aspect-ratio: 1 / 1;
   border-radius: 50%;
   background: var(--pri-soft);
   color: var(--pri);
   display: grid;
   place-items: center;
+  position: relative;
   flex: none;
+  flex-shrink: 0;
   overflow: hidden;
 }
 
@@ -438,11 +443,18 @@
 }
 
 .cbm-root .cbm-avatar-img {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
+  max-width: none;
+  max-height: none;
+  aspect-ratio: 1 / 1;
   object-fit: cover;
+  object-position: center;
   border-radius: 50%;
   display: block;
+  z-index: 1;
 }
 
 .cbm-root .cbm-profile-hero-card {
@@ -467,13 +479,16 @@
 .cbm-root .cbm-avatar-preview {
   width: 72px;
   height: 72px;
+  aspect-ratio: 1 / 1;
   border-radius: 50%;
   background: var(--pri-soft);
   color: var(--pri);
   border: 1px solid var(--ln);
   display: grid;
   place-items: center;
+  position: relative;
   flex: none;
+  flex-shrink: 0;
   overflow: hidden;
 }
 
@@ -900,6 +915,7 @@
 .cbm-root .cbm-tx-av {
   width: 40px;
   height: 40px;
+  aspect-ratio: 1 / 1;
   border-radius: 50%;
   display: grid;
   place-items: center;
@@ -907,6 +923,7 @@
   font-size: 15.5px;
   position: relative;
   flex: none;
+  flex-shrink: 0;
 }
 
 .cbm-root .cbm-tx-subbadge {
@@ -921,6 +938,7 @@
   border: 2px solid var(--card);
   display: grid;
   place-items: center;
+  z-index: 2;
 }
 
 .cbm-root .cbm-see-all {
@@ -1145,6 +1163,7 @@
 .cbm-root .cbm-payee-av {
   width: 52px;
   height: 52px;
+  aspect-ratio: 1 / 1;
   border-radius: 50%;
   display: grid;
   place-items: center;
@@ -1152,6 +1171,7 @@
   font-weight: 700;
   color: #ffffff;
   position: relative;
+  flex-shrink: 0;
 }
 
 .cbm-root .cbm-payee-v {
@@ -1168,6 +1188,7 @@
   display: grid;
   place-items: center;
   border: 1px solid var(--ln);
+  z-index: 2;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -3404,6 +3425,7 @@
 .cbm-root .cbm-widget-av {
   width: 46px;
   height: 46px;
+  aspect-ratio: 1 / 1;
   border-radius: 50%;
   background: var(--pri-soft);
   color: var(--pri);
@@ -3411,6 +3433,7 @@
   place-items: center;
   margin: 0 auto 6px;
   position: relative;
+  flex-shrink: 0;
 }
 
 .cbm-root .cbm-widget-av.has-photo,
@@ -3426,5 +3449,211 @@
 .cbm-root .cbm-payee-av.has-photo .cbm-avatar-img {
   border: 1.5px solid var(--ln);
 }
+
+/* Institutional Swiss Transfer Processing Stage */
+@keyframes cbmProcSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes cbmProcPulse {
+  0%, 100% {
+    opacity: 0.45;
+    transform: scale(0.85);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.1);
+  }
+}
+
+.cbm-root .cbm-proc-view {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 16px 6px 8px;
+}
+
+.cbm-root .cbm-proc-orbital {
+  position: relative;
+  width: 68px;
+  height: 68px;
+  display: grid;
+  place-items: center;
+  margin-bottom: 14px;
+}
+
+.cbm-root .cbm-proc-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2px solid var(--ln);
+  border-top-color: var(--pri);
+  border-right-color: var(--pri);
+  animation: cbmProcSpin 0.9s cubic-bezier(0.55, 0.15, 0.45, 0.85) infinite;
+}
+
+.cbm-root .cbm-proc-orbital.is-done .cbm-proc-ring {
+  animation: none;
+  border-color: var(--green);
+}
+
+.cbm-root .cbm-proc-core {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: var(--pri-soft);
+  color: var(--pri);
+  border: 1px solid var(--ln);
+  display: grid;
+  place-items: center;
+  transition: background-color 0.25s ease, color 0.25s ease, border-color 0.25s ease;
+}
+
+.cbm-root .cbm-proc-orbital.is-done .cbm-proc-core {
+  background: rgba(20, 108, 67, 0.14);
+  color: var(--green);
+  border-color: rgba(20, 108, 67, 0.3);
+}
+
+.cbm-root .cbm-proc-kicker {
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--mute);
+}
+
+.cbm-root .cbm-proc-title {
+  margin: 5px 0 0;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+.cbm-root .cbm-proc-amt {
+  margin-top: 6px;
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  color: var(--ink);
+}
+
+.cbm-root .cbm-proc-bar {
+  width: 100%;
+  height: 3px;
+  margin-top: 16px;
+  border-radius: 999px;
+  background: var(--pan);
+  overflow: hidden;
+}
+
+.cbm-root .cbm-proc-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--pri);
+}
+
+.cbm-root .cbm-proc-steps {
+  width: 100%;
+  margin-top: 16px;
+  padding: 6px 12px;
+  border-radius: 14px;
+  background: var(--pan);
+  border: 1px solid var(--ln);
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+}
+
+.cbm-root .cbm-proc-step {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--ln);
+  font-size: 12.5px;
+  color: var(--mute);
+  transition: color 0.2s ease;
+}
+
+.cbm-root .cbm-proc-step:last-child {
+  border-bottom: 0;
+}
+
+.cbm-root .cbm-proc-step.is-active {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.cbm-root .cbm-proc-step.is-done {
+  color: var(--sub);
+}
+
+.cbm-root .cbm-proc-dot {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1.5px solid var(--ln);
+  background: var(--card);
+  display: grid;
+  place-items: center;
+  flex: none;
+  color: var(--mute);
+  transition: border-color 0.2s ease, background-color 0.2s ease, color 0.2s ease;
+}
+
+.cbm-root .cbm-proc-step.is-active .cbm-proc-dot {
+  border-color: var(--pri);
+}
+
+.cbm-root .cbm-proc-step.is-active .cbm-proc-dot i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--pri);
+  display: block;
+  animation: cbmProcPulse 0.9s ease-in-out infinite;
+}
+
+.cbm-root .cbm-proc-step.is-done .cbm-proc-dot {
+  border-color: rgba(20, 108, 67, 0.35);
+  background: rgba(20, 108, 67, 0.14);
+  color: var(--green);
+}
+
+.cbm-root .cbm-proc-step-label {
+  flex: 1;
+  min-width: 0;
+}
+
+.cbm-root .cbm-proc-step-state {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--mute);
+  flex: none;
+}
+
+.cbm-root .cbm-proc-step.is-active .cbm-proc-step-state {
+  color: var(--pri);
+}
+
+.cbm-root .cbm-proc-step.is-done .cbm-proc-step-state {
+  color: var(--green);
+}
+
+.cbm-root .cbm-proc-foot {
+  margin-top: 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--mute);
+}
+
 
 

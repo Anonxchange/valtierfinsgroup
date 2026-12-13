@@ -1088,6 +1088,12 @@ export function MemberMobilePortal({
           ...(noteValue ? [{ label: 'Memo', value: noteValue }] : []),
         ],
         confirmLabel: 'Authorize Transfer',
+        processingTitle: 'Processing Internal Transfer',
+        processingSteps: [
+          'Verifying 4-digit authorization PIN',
+          'Validating Valtier account balances',
+          'Settling internal transfer instantaneously',
+        ],
         onAuthorized: () => {
           const err = onExecuteTransfer({
             mode: 'internal',
@@ -1159,6 +1165,17 @@ export function MemberMobilePortal({
         ...(noteValue ? [{ label: 'Memo', value: noteValue }] : []),
       ],
       confirmLabel: 'Authorize Transfer',
+      processingTitle:
+        modeSnapshot === 'international'
+          ? 'Processing International Transfer'
+          : 'Processing Bank Transfer',
+      processingSteps: [
+        'Verifying 4-digit authorization PIN',
+        'Validating daily limit & KYC clearance',
+        modeSnapshot === 'international'
+          ? 'Routing cross-border clearing instruction'
+          : 'Submitting bank transfer instruction',
+      ],
       onAuthorized: () => {
         const err = onExecuteTransfer({
           mode: modeSnapshot,
@@ -1247,6 +1264,12 @@ export function MemberMobilePortal({
         ...(noteSnapshot ? [{ label: 'Purpose', value: noteSnapshot }] : []),
       ],
       confirmLabel: 'Authorize Wire',
+      processingTitle: 'Transmitting SWIFT Wire',
+      processingSteps: [
+        'Verifying 4-digit authorization PIN',
+        'Validating SWIFT / IBAN & compliance rules',
+        'Queuing institutional wire settlement',
+      ],
       onAuthorized: () => {
         const err = onCreateWireTransfer({
           accountId: sourceAccountId,
@@ -1335,6 +1358,12 @@ export function MemberMobilePortal({
         ...(noteSnapshot ? [{ label: 'Memo', value: noteSnapshot }] : []),
       ],
       confirmLabel: 'Authorize Withdrawal',
+      processingTitle: 'Processing Withdrawal',
+      processingSteps: [
+        'Verifying 4-digit authorization PIN',
+        'Validating liquidity & payout limits',
+        'Dispatching external payout instruction',
+      ],
       onAuthorized: () => {
         const err = onExecuteTransfer({
           mode: 'withdrawal',
@@ -1398,6 +1427,12 @@ export function MemberMobilePortal({
         { label: 'Settlement', value: 'Immediate Debit' },
       ],
       confirmLabel: 'Authorize Payment',
+      processingTitle: 'Settling Bill Payment',
+      processingSteps: [
+        'Verifying 4-digit authorization PIN',
+        'Confirming account funds & daily allowance',
+        'Posting immediate settlement to biller',
+      ],
       onAuthorized: () => {
         const err = onQuickPayBill({
           accountId: sourceAccountId,
@@ -3546,6 +3581,11 @@ export function MemberMobilePortal({
                                 },
                               ],
                               confirmLabel: 'Reveal Credentials',
+                              processingTitle: 'Unlocking Card Vault',
+                              processingSteps: [
+                                'Verifying 4-digit authorization PIN',
+                                'Decrypting virtual card credentials',
+                              ],
                               onAuthorized: () => setShowCardSecret(true),
                             });
                           }}

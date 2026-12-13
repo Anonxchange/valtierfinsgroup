@@ -35,6 +35,8 @@ export interface PinAuthRequest {
   amount?: number;
   rows: PinAuthSummaryRow[];
   confirmLabel: string;
+  processingTitle?: string;
+  processingSteps?: string[];
   onAuthorized: () => void;
 }
 
@@ -226,16 +228,33 @@ export function SwissPinAuthModal({
   const [pin, setPin] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [nowTs, setNowTs] = useState(() => Date.now());
+  const [isProcessing, setIsProcessing] = useState(false);
+  const [activeStepIndex, setActiveStepIndex] = useState(0);
+  const [progressPct, setProgressPct] = useState(0);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const timersRef = useRef<number[]>([]);
+
+  const clearTimers = () => {
+    timersRef.current.forEach((id) => window.clearTimeout(id));
+    timersRef.current = [];
+  };
 
   useEffect(() => {
+    clearTimers();
+    setIsProcessing(false);
+    setActiveStepIndex(0);
+    setProgressPct(0);
     if (request) {
       setPin('');
       setError(null);
       setNowTs(Date.now());
       const t = window.setTimeout(() => inputRef.current?.focus(), 120);
-      return () => window.clearTimeout(t);
+      return () => {
+        window.clearTimeout(t);
+        clearTimers();
+      };
     }
+    return () => clearTimers();
   }, [request]);
 
   const remainingLockSec =
@@ -247,8 +266,17 @@ export function SwissPinAuthModal({
     return () => window.clearInterval(id);
   }, [lockedUntil]);
 
+  const processingSteps =
+    request?.processingSteps && request.processingSteps.length > 0
+      ? request.processingSteps
+      : [
+          'Verifying authorization PIN',
+          'Validating account liquidity & limits',
+          'Executing instruction on Valtier ledger',
+        ];
+
   const verifyPin = (candidate: string) => {
-    if (!request) return;
+    if (!request || isProcessing) return;
     if (remainingLockSec > 0) {
       setError(`PIN entry temporarily locked. Try again in ${remainingLockSec}s.`);
       return;
@@ -273,9 +301,36 @@ export function SwissPinAuthModal({
     onClearFailures();
     setError(null);
     setPin('');
+
     const run = request.onAuthorized;
-    onClose();
-    run();
+    const totalSteps = processingSteps.length;
+    const stepDurationMs = totalSteps <= 2 ? 480 : 620;
+
+    setIsProcessing(true);
+    setActiveStepIndex(0);
+    setProgressPct(Math.round(100 / (totalSteps + 1)));
+
+    clearTimers();
+    for (let i = 1; i < totalSteps; i += 1) {
+      const id = window.setTimeout(() => {
+        setActiveStepIndex(i);
+        setProgressPct(Math.round(((i + 1) / (totalSteps + 0.35)) * 100));
+      }, i * stepDurationMs);
+      timersRef.current.push(id);
+    }
+
+    const doneMarkId = window.setTimeout(() => {
+      setActiveStepIndex(totalSteps);
+      setProgressPct(100);
+    }, totalSteps * stepDurationMs);
+    timersRef.current.push(doneMarkId);
+
+    const finalizeId = window.setTimeout(() => {
+      setIsProcessing(false);
+      onClose();
+      run();
+    }, totalSteps * stepDurationMs + 280);
+    timersRef.current.push(finalizeId);
   };
 
   const handleSubmit = (e: FormEvent) => {
@@ -284,7 +339,7 @@ export function SwissPinAuthModal({
   };
 
   const handleDigitClick = (digit: string) => {
-    if (remainingLockSec > 0) return;
+    if (remainingLockSec > 0 || isProcessing) return;
     setError(null);
     setPin((prev) => {
       if (prev.length >= 4) return prev;
@@ -295,10 +350,77 @@ export function SwissPinAuthModal({
   return (
     <AdaptiveSheetModal
       open={Boolean(request)}
-      onClose={onClose}
-      ariaLabel={request?.title || 'PIN Authorization'}
+      onClose={() => {
+        if (!isProcessing) onClose();
+      }}
+      ariaLabel={
+        isProcessing
+          ? request?.processingTitle || 'Processing Transaction'
+          : request?.title || 'PIN Authorization'
+      }
     >
-      {request && (
+      {request && isProcessing && (
+        <div className="cbm-proc-view" role="status" aria-live="polite">
+          <div className={`cbm-proc-orbital${activeStepIndex >= processingSteps.length ? ' is-done' : ''}`}>
+            <span className="cbm-proc-ring" aria-hidden="true" />
+            <span className="cbm-proc-core">
+              {activeStepIndex >= processingSteps.length ? (
+                <IconCheck size={22} />
+              ) : (
+                <ValtierMonogram size={20} variant="solid" />
+              )}
+            </span>
+          </div>
+
+          <div className="cbm-proc-kicker">Valtier Settlement Engine</div>
+          <h3 className="cbm-proc-title">
+            {activeStepIndex >= processingSteps.length
+              ? 'Instruction Authorized'
+              : request.processingTitle || 'Processing Instruction'}
+          </h3>
+
+          {request.amount !== undefined && (
+            <div className="cbm-proc-amt cbm-tnum">{formatCurrency(request.amount)}</div>
+          )}
+
+          <div className="cbm-proc-bar" aria-hidden="true">
+            <motion.div
+              className="cbm-proc-bar-fill"
+              initial={{ width: '8%' }}
+              animate={{ width: `${progressPct}%` }}
+              transition={{ duration: 0.42, ease: 'easeOut' }}
+            />
+          </div>
+
+          <div className="cbm-proc-steps">
+            {processingSteps.map((label, idx) => {
+              const done = idx < activeStepIndex;
+              const active = idx === activeStepIndex;
+              return (
+                <div
+                  key={label}
+                  className={`cbm-proc-step${done ? ' is-done' : ''}${active ? ' is-active' : ''}`}
+                >
+                  <span className="cbm-proc-dot" aria-hidden="true">
+                    {done ? <IconCheck size={11} /> : active ? <i /> : null}
+                  </span>
+                  <span className="cbm-proc-step-label">{label}</span>
+                  <span className="cbm-proc-step-state">
+                    {done ? 'Verified' : active ? 'Processing' : 'Queued'}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="cbm-proc-foot">
+            <IconLock size={12} />
+            <span>Encrypted instruction · Do not close this window</span>
+          </div>
+        </div>
+      )}
+
+      {request && !isProcessing && (
         <form onSubmit={handleSubmit} className="cbm-pin-sheet">
           <div className="cbm-modal-head">
             <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
