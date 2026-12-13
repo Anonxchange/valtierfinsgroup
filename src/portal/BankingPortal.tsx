@@ -15,21 +15,7 @@ import {
   VirtualCard,
 } from '../types/banking';
 import { PageId, PortalPageId } from '../types/routes';
-import { AccountsView, TransactionHistoryView } from './AccountsAndHistoryViews';
-import { CardsView, KycView } from './CardsAndKycViews';
-import { DashboardView } from './DashboardView';
-import {
-  DepositView,
-  PendingTransactionsView,
-  TransfersView,
-  WireTransferView,
-} from './DepositAndTransfersViews';
-import {
-  NotificationsView,
-  ProfileView,
-  SupportView,
-} from './NotificationsProfileSupportViews';
-import { PortalLayout } from './PortalLayout';
+import { MemberMobilePortal } from './MemberMobilePortal';
 
 interface BankingPortalProps {
   activePage: PortalPageId;
@@ -63,9 +49,6 @@ export function BankingPortal({
   const [preselectedTransferSource, setPreselectedTransferSource] = useState<string | undefined>(
     undefined
   );
-
-  const unreadNotifications = state.notifications.filter((n) => !n.read).length;
-  const pendingCount = state.transactions.filter((t) => t.status === 'pending').length;
 
   const nextTxId = (_txs: BankTransaction[]) =>
     `#tx-${Date.now().toString(36).toUpperCase()}-${Math.floor(100 + Math.random() * 899)}`;
@@ -575,111 +558,34 @@ export function BankingPortal({
   };
 
   return (
-    <PortalLayout
+    <MemberMobilePortal
       activePage={activePage}
-      userName={state.profile.fullName}
-      userEmail={state.profile.email}
-      unreadNotifications={unreadNotifications}
-      pendingCount={pendingCount}
+      state={state}
+      cryptoAddresses={cryptoAddresses}
+      preselectedTransferSource={preselectedTransferSource}
       isDark={isDark}
       language={language}
       onToggleTheme={onToggleTheme}
       onLanguageChange={onLanguageChange}
       onNavigate={onNavigate}
       onLogout={onLogout}
-    >
-      {activePage === 'dashboard' && (
-        <DashboardView
-          state={state}
-          unreadNotifications={unreadNotifications}
-          onToggleTheme={onToggleTheme}
-          onNavigate={onNavigate}
-          onSelectPrimaryAccount={handleSelectPrimaryAccount}
-          onQuickPayBill={handleQuickPayBill}
-          onRequestPayment={handleRequestPayment}
-        />
-      )}
-      {activePage === 'accounts' && (
-        <AccountsView
-          accounts={state.accounts}
-          transactions={state.transactions}
-          onTransferFrom={(accountId) => {
-            setPreselectedTransferSource(accountId);
-            onNavigate('transfers');
-          }}
-          onAddAccount={handleAddAccount}
-        />
-      )}
-      {activePage === 'transaction-history' && (
-        <TransactionHistoryView transactions={state.transactions} />
-      )}
-      {activePage === 'cards' && (
-        <CardsView
-          cards={state.cards}
-          accounts={state.accounts}
-          onApplyCard={handleApplyCard}
-          onToggleFreezeCard={handleToggleFreezeCard}
-        />
-      )}
-      {activePage === 'kyc' && (
-        <KycView
-          kyc={state.kyc}
-          profile={state.profile}
-          onUpdateKyc={handleUpdateKyc}
-        />
-      )}
-      {activePage === 'deposit' && (
-        <DepositView
-          profile={state.profile}
-          accounts={state.accounts}
-          primaryAccountId={state.primaryAccountId}
-          cryptoAddresses={cryptoAddresses}
-          onRecordDeposit={handleRecordDeposit}
-        />
-      )}
-      {activePage === 'transfers' && (
-        <TransfersView
-          accounts={state.accounts}
-          initialSourceAccountId={preselectedTransferSource}
-          onExecuteTransfer={handleExecuteTransfer}
-        />
-      )}
-      {activePage === 'wire-transfer' && (
-        <WireTransferView
-          accounts={state.accounts}
-          expectedPin={state.profile.transferPin}
-          onCreateWireTransfer={handleCreateWireTransfer}
-        />
-      )}
-      {activePage === 'pending-transactions' && (
-        <PendingTransactionsView transactions={state.transactions} />
-      )}
-      {activePage === 'notifications' && (
-        <NotificationsView
-          notifications={state.notifications}
-          onMarkRead={handleMarkRead}
-          onMarkAllRead={handleMarkAllRead}
-        />
-      )}
-      {activePage === 'profile' && (
-        <ProfileView
-          profile={state.profile}
-          accounts={state.accounts}
-          onUpdateProfile={handleUpdateProfile}
-          onUpdatePassword={onUpdatePassword}
-          onLogout={onLogout}
-        />
-      )}
-      {activePage === 'support' && (
-        <SupportView
-          profile={state.profile}
-          accounts={state.accounts}
-          transactions={state.transactions}
-          tickets={state.tickets}
-          onNavigate={onNavigate}
-          onSubmitTicket={handleSubmitTicket}
-        />
-      )}
-    </PortalLayout>
+      onToast={onToast}
+      onSelectPrimaryAccount={handleSelectPrimaryAccount}
+      onQuickPayBill={handleQuickPayBill}
+      onRequestPayment={handleRequestPayment}
+      onAddAccount={handleAddAccount}
+      onApplyCard={handleApplyCard}
+      onToggleFreezeCard={handleToggleFreezeCard}
+      onUpdateKyc={handleUpdateKyc}
+      onRecordDeposit={handleRecordDeposit}
+      onExecuteTransfer={handleExecuteTransfer}
+      onCreateWireTransfer={handleCreateWireTransfer}
+      onMarkRead={handleMarkRead}
+      onMarkAllRead={handleMarkAllRead}
+      onUpdateProfile={handleUpdateProfile}
+      onUpdatePassword={onUpdatePassword}
+      onSubmitTicket={handleSubmitTicket}
+      onTransferFromAccount={(accountId) => setPreselectedTransferSource(accountId)}
+    />
   );
 }
