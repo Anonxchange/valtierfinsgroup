@@ -1,4 +1,4 @@
-import { FormEvent, useMemo, useState } from 'react';
+import { FormEvent, useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   Bell,
@@ -277,6 +277,7 @@ export function MobileDepositPanel({
   accounts,
   primaryAccountId,
   cryptoAddresses,
+  initialTab = 'bank',
   onRecordDeposit,
   onToast,
 }: {
@@ -284,6 +285,7 @@ export function MobileDepositPanel({
   accounts: BankAccount[];
   primaryAccountId?: string;
   cryptoAddresses: CryptoDepositAddress[];
+  initialTab?: 'bank' | 'crypto';
   onRecordDeposit: (payload: {
     accountId: string;
     amount: number;
@@ -295,7 +297,10 @@ export function MobileDepositPanel({
   const [selectedAccountId, setSelectedAccountId] = useState(
     primaryAccountId || accounts[0]?.id || ''
   );
-  const [tab, setTab] = useState<'bank' | 'crypto'>('bank');
+  const [tab, setTab] = useState<'bank' | 'crypto'>(initialTab);
+  useEffect(() => {
+    setTab(initialTab);
+  }, [initialTab]);
   const [bankAmount, setBankAmount] = useState('');
   const [bankRef, setBankRef] = useState('');
   const [selectedCryptoId, setSelectedCryptoId] = useState<string>(

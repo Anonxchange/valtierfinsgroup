@@ -1,16 +1,37 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowDown,
   ArrowDownLeft,
+  ArrowLeftRight,
+  ArrowUp,
   ArrowUpRight,
   Bell,
   Building,
+  Check,
+  ChevronRight,
   Clock,
+  Coins,
+  Copy,
   CreditCard,
   Download,
+  Eye,
+  EyeOff,
+  FileText,
+  GitBranch,
   HelpCircle,
+  Home,
+  Link2,
+  List,
   LogOut,
+  Moon,
+  MoreHorizontal,
+  Plus,
+  Search,
+  Send,
   Settings,
   ShieldCheck,
+  Sun,
+  TrendingUp,
   User,
   Wallet,
   X,
@@ -22,21 +43,17 @@ import {
   CryptoDepositAddress,
   KycInfo,
   MemberProfile,
+  VALTIER_BANK_ADDRESS,
+  VALTIER_BANK_NAME,
   VALTIER_ROUTING_NUMBER,
   VALTIER_SWIFT,
   VirtualCard,
   deriveDeterministicAccountNumber,
+  formatAccountNumber,
   formatCurrency,
   formatIbanFromAccount,
 } from '../types/banking';
 import { PageId, PortalPageId } from '../types/routes';
-import {
-  DEFAULT_MEMBER_AVATAR,
-  HERO_BG_URI,
-  PROMO_BONUS_URI,
-  PROMO_CARD_URI,
-  PROMO_TRANSFER_URI,
-} from './mobileThemeAssets';
 import {
   MobileAccountsSubView,
   MobileDepositPanel,
@@ -137,6 +154,18 @@ function formatCardNumberMasked(num: string, revealed: boolean): string {
   return `•••• •••• •••• ${digits.slice(-4)}`;
 }
 
+function splitBalanceParts(amount: number): { whole: string; cents: string } {
+  const abs = Math.abs(amount);
+  const [intPart, decPart] = abs.toFixed(2).split('.');
+  const formattedInt = Number(intPart).toLocaleString('en-US');
+  return {
+    whole: `${amount < 0 ? '-' : ''}$${formattedInt}`,
+    cents: `.${decPart}`,
+  };
+}
+
+const PAYEE_COLORS = ['#d97736', '#2563eb', '#0f766e', '#7c3aed', '#0284c7'];
+
 export function MemberMobilePortal({
   activePage,
   state,
@@ -166,13 +195,21 @@ export function MemberMobilePortal({
   onSubmitTicket,
   onTransferFromAccount,
 }: MemberMobilePortalProps) {
-  /* Balance carousel & visibility */
+  /* Header dropdown & search */
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchFocused, setSearchFocused] = useState(false);
+  const profileDropRef = useRef<HTMLDivElement | null>(null);
+  const searchWrapRef = useRef<HTMLDivElement | null>(null);
+
+  /* Hero & Dashboard modals/sheets */
   const [hideBalances, setHideBalances] = useState(false);
-  const [carIndex, setCarIndex] = useState(0);
+  const [showAccountsSheet, setShowAccountsSheet] = useState(false);
+  const [showDetailsModal, setShowDetailsModal] = useState(false);
+  const [showMoreSheet, setShowMoreSheet] = useState(false);
+  const [promoDismissed, setPromoDismissed] = useState(false);
   const [promoIndex, setPromoIndex] = useState(0);
-  const carRef = useRef<HTMLDivElement | null>(null);
-  const promoRef = useRef<HTMLDivElement | null>(null);
-  const promoPausedRef = useRef(false);
+  const [copiedField, setCopiedField] = useState<string | null>(null);
 
   /* Cards state */
   const [selectedCardId, setSelectedCardId] = useState<string>(state.cards[0]?.id ?? '');
@@ -184,7 +221,7 @@ export function MemberMobilePortal({
   const [applyCardAccountId, setApplyCardAccountId] = useState(state.accounts[0]?.id ?? '');
   const [applyCardNetwork, setApplyCardNetwork] = useState<'VISA' | 'MASTERCARD'>('VISA');
   const [applyCardLimit, setApplyCardLimit] = useState('25000');
-  const [applyCardLabel, setApplyCardLabel] = useState('Online Spending Card');
+  const [applyCardLabel, setApplyCardLabel] = useState('Virtual Spending Card');
 
   /* Transactions filter & receipt modal */
   const [txFilter, setTxFilter] = useState<'all' | 'in' | 'out' | 'pending'>(
@@ -192,7 +229,8 @@ export function MemberMobilePortal({
   );
   const [receiptTx, setReceiptTx] = useState<BankTransaction | null>(null);
 
-  /* Transfer Hub mode */
+  /* Transfer Hub mode & deposit tab */
+  const [depositInitialTab, setDepositInitialTab] = useState<'bank' | 'crypto'>('bank');
   const [transferSubTab, setTransferSubTab] = useState<'send' | 'deposit' | 'wire' | 'withdraw' | 'bills'>(
     activePage === 'deposit'
       ? 'deposit'
@@ -246,6 +284,21 @@ export function MemberMobilePortal({
   const [reqAmount, setReqAmount] = useState('');
   const [reqNote, setReqNote] = useState('');
 
+  /* Close dropdowns on outside click */
+  useEffect(() => {
+    const handleOutside = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (profileDropRef.current && !profileDropRef.current.contains(target)) {
+        setProfileMenuOpen(false);
+      }
+      if (searchWrapRef.current && !searchWrapRef.current.contains(target)) {
+        setSearchFocused(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, []);
+
   /* Sync route-driven sub-tabs */
   useEffect(() => {
     if (activePage === 'deposit') setTransferSubTab('deposit');
@@ -255,7 +308,7 @@ export function MemberMobilePortal({
     if (activePage === 'pending-transactions') setTxFilter('pending');
     else if (activePage === 'transaction-history' && txFilter === 'pending') setTxFilter('all');
 
-    if (activePage !== 'profile') setProfileSubView('menu');
+    setProfileMenuOpen(false);
   }, [activePage]);
 
   useEffect(() => {
@@ -277,28 +330,14 @@ export function MemberMobilePortal({
     }
   }, [state.cards, selectedCardId]);
 
-  /* Auto-advance Promo Carousel on Dashboard (exact behavior from HTML) */
+  /* Auto-rotate dashboard promo banner */
   useEffect(() => {
-    if (activePage !== 'dashboard') return;
+    if (activePage !== 'dashboard' || promoDismissed) return;
     const timer = window.setInterval(() => {
-      const el = promoRef.current;
-      if (!el || promoPausedRef.current) return;
-      const slides = el.children;
-      if (slides.length < 2) return;
-      setPromoIndex((prev) => {
-        const next = (prev + 1) % slides.length;
-        const card = slides[next] as HTMLElement | undefined;
-        if (card) {
-          el.scrollTo({
-            left: Math.max(0, card.offsetLeft - (el.clientWidth - card.offsetWidth) / 2),
-            behavior: 'smooth',
-          });
-        }
-        return next;
-      });
-    }, 4000);
+      setPromoIndex((i) => (i + 1) % 3);
+    }, 5500);
     return () => window.clearInterval(timer);
-  }, [activePage]);
+  }, [activePage, promoDismissed]);
 
   /* Computed live financial metrics from Supabase state */
   const orderedAccounts: BankAccount[] = useMemo(() => {
@@ -309,7 +348,7 @@ export function MemberMobilePortal({
       return [
         {
           id: 'default-savings',
-          name: 'Fiat',
+          name: 'Main',
           type: 'Savings',
           accountNumber: fallbackNum,
           maskedNumber: `•••• ${fallbackNum.slice(-4)}`,
@@ -331,6 +370,30 @@ export function MemberMobilePortal({
     });
   }, [state.accounts, state.primaryAccountId, state.profile.clientNumber, state.profile.email]);
 
+  const primaryAccount = orderedAccounts[0];
+  const primaryParts = splitBalanceParts(primaryAccount?.balance ?? 0);
+
+  const combinedBalance = useMemo(
+    () => orderedAccounts.reduce((sum, a) => sum + a.balance, 0),
+    [orderedAccounts]
+  );
+
+  const linkedBalance = useMemo(
+    () =>
+      orderedAccounts
+        .filter((a) => a.type !== 'Savings')
+        .reduce((sum, a) => sum + a.balance, 0),
+    [orderedAccounts]
+  );
+
+  const cashBalance = useMemo(
+    () =>
+      orderedAccounts
+        .filter((a) => a.type === 'Savings')
+        .reduce((sum, a) => sum + a.balance, 0),
+    [orderedAccounts]
+  );
+
   const incomeTotal = useMemo(
     () =>
       state.transactions
@@ -348,12 +411,13 @@ export function MemberMobilePortal({
   );
 
   const unreadNotifications = state.notifications.filter((n) => !n.read).length;
-  const pendingCount = state.transactions.filter((t) => t.status === 'pending').length;
-
-  const recentGroups = useMemo(
-    () => groupTransactions(state.transactions.slice(0, 6)),
+  const pendingTransactions = useMemo(
+    () => state.transactions.filter((t) => t.status === 'pending'),
     [state.transactions]
   );
+  const pendingCount = pendingTransactions.length;
+
+  const recentPreview = useMemo(() => state.transactions.slice(0, 3), [state.transactions]);
 
   const filteredTransactions = useMemo(() => {
     if (txFilter === 'in') return state.transactions.filter((t) => t.amount >= 0);
@@ -367,25 +431,198 @@ export function MemberMobilePortal({
     [filteredTransactions]
   );
 
+  /* Recent payees extracted from real outgoing transactions */
+  const recentPayees = useMemo(() => {
+    const seen = new Set<string>();
+    const list: { name: string; initial: string; color: string }[] = [];
+    for (const tx of state.transactions) {
+      if (tx.amount < 0) {
+        const cleaned = tx.description
+          .replace(/^(Transfer to|Wire to|Withdrawal to|Bill Payment —|Payment to)\s+/i, '')
+          .trim();
+        const label = cleaned.split(/[·—(]/)[0].trim();
+        if (label && label.length >= 2 && !seen.has(label.toLowerCase())) {
+          seen.add(label.toLowerCase());
+          list.push({
+            name: label.length > 12 ? `${label.slice(0, 11)}…` : label,
+            initial: label[0].toUpperCase(),
+            color: PAYEE_COLORS[list.length % PAYEE_COLORS.length],
+          });
+        }
+      }
+      if (list.length >= 5) break;
+    }
+    return list;
+  }, [state.transactions]);
+
+  /* Spend sparkline SVG path built from live expenses */
+  const spendSparkPath = useMemo(() => {
+    const outTxs = state.transactions
+      .filter((t) => t.amount < 0)
+      .slice(0, 6)
+      .reverse();
+    if (outTxs.length < 2) {
+      return {
+        line: 'M 4 38 C 28 34, 48 28, 72 24 C 86 21, 98 15, 114 10',
+        area: 'M 4 38 C 28 34, 48 28, 72 24 C 86 21, 98 15, 114 10 L 114 44 L 4 44 Z',
+      };
+    }
+    let running = 0;
+    const vals = outTxs.map((t) => {
+      running += Math.abs(t.amount);
+      return running;
+    });
+    const maxVal = Math.max(...vals, 1);
+    const pts = vals.map((v, i) => {
+      const x = 4 + (i / (vals.length - 1)) * 110;
+      const y = 38 - (v / maxVal) * 28;
+      return `${x.toFixed(1)} ${y.toFixed(1)}`;
+    });
+    const line = `M ${pts.join(' L ')}`;
+    return {
+      line,
+      area: `${line} L 114 44 L 4 44 Z`,
+    };
+  }, [state.transactions]);
+
+  /* Live Search results across actions, accounts & transactions */
+  const searchResults = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return null;
+    const actions: { label: string; sub: string; run: () => void }[] = [
+      {
+        label: 'Deposit Funds (Bank & Crypto)',
+        sub: 'View IBAN, SWIFT & crypto wallets',
+        run: () => {
+          setDepositInitialTab('bank');
+          onNavigate('deposit');
+        },
+      },
+      {
+        label: 'Send Money / Transfer',
+        sub: 'Local, internal & international',
+        run: () => onNavigate('transfers'),
+      },
+      {
+        label: 'Wire Transfer',
+        sub: 'Domestic & international SWIFT wire',
+        run: () => onNavigate('wire-transfer'),
+      },
+      {
+        label: 'Virtual Cards',
+        sub: 'View card numbers, limits & freeze',
+        run: () => onNavigate('cards'),
+      },
+      {
+        label: 'My Accounts',
+        sub: 'Manage accounts & open new account',
+        run: () => onNavigate('accounts'),
+      },
+      {
+        label: 'KYC Verification',
+        sub: `Status: ${state.kyc.status}`,
+        run: () => onNavigate('kyc'),
+      },
+      {
+        label: 'Help Centre & Support',
+        sub: '24/7 concierge & support tickets',
+        run: () => onNavigate('support'),
+      },
+    ].filter(
+      (a) => a.label.toLowerCase().includes(q) || a.sub.toLowerCase().includes(q)
+    );
+
+    const txs = state.transactions
+      .filter(
+        (t) =>
+          t.description.toLowerCase().includes(q) ||
+          t.category.toLowerCase().includes(q) ||
+          (t.reference || '').toLowerCase().includes(q) ||
+          String(Math.abs(t.amount)).includes(q)
+      )
+      .slice(0, 5);
+
+    return { actions, txs };
+  }, [searchQuery, state.transactions, state.kyc.status, onNavigate]);
+
   const activeCard: VirtualCard | null =
     state.cards.find((c) => c.id === selectedCardId) ?? state.cards[0] ?? null;
 
   const selectedSourceAccount =
     state.accounts.find((a) => a.id === sourceAccountId) ?? orderedAccounts[0];
 
+  /* Live formatted bank details for Details modal */
+  const liveBankDetails = useMemo(() => {
+    const fallbackRaw = deriveDeterministicAccountNumber(
+      state.profile.clientNumber || state.profile.email || 'valtier'
+    );
+    const rawAcct =
+      !primaryAccount?.accountNumber ||
+      primaryAccount.accountNumber.startsWith('0000') ||
+      primaryAccount.accountNumber === '1000000000'
+        ? fallbackRaw
+        : primaryAccount.accountNumber;
+    const iban =
+      !primaryAccount?.iban || primaryAccount.iban.toUpperCase().includes('XX00')
+        ? formatIbanFromAccount(rawAcct)
+        : primaryAccount.iban;
+    const swift =
+      !primaryAccount?.swift || primaryAccount.swift.toUpperCase().includes('SAMPLE')
+        ? VALTIER_SWIFT
+        : primaryAccount.swift;
+    return [
+      { label: 'Account Holder', value: state.profile.fullName },
+      { label: 'Account Number', value: formatAccountNumber(rawAcct) },
+      { label: 'Routing (ABA)', value: primaryAccount?.routingNumber || VALTIER_ROUTING_NUMBER },
+      { label: 'IBAN', value: iban },
+      { label: 'SWIFT / BIC', value: swift },
+      { label: 'Client Number', value: state.profile.clientNumber || 'C-482910' },
+      { label: 'Bank Name', value: VALTIER_BANK_NAME },
+      { label: 'Bank Address', value: VALTIER_BANK_ADDRESS },
+    ];
+  }, [primaryAccount, state.profile]);
+
+  const promos = [
+    {
+      title: 'Deposit via Bank or Crypto',
+      desc: 'Use your live IBAN, SWIFT, or verified crypto deposit addresses.',
+      cta: 'Deposit',
+      accent: '#1734e8',
+      onClick: () => {
+        setDepositInitialTab('bank');
+        onNavigate('deposit');
+      },
+    },
+    {
+      title: 'Zero-fee internal transfers',
+      desc: 'Move funds instantly between your Valtier accounts anytime.',
+      cta: 'Transfer',
+      accent: '#0f766e',
+      onClick: () => onNavigate('transfers'),
+    },
+    {
+      title: 'Virtual cards with instant lock',
+      desc: 'Apply for VISA or Mastercard virtual cards and manage limits.',
+      cta: 'Cards',
+      accent: '#6d28d9',
+      onClick: () => onNavigate('cards'),
+    },
+  ];
+
   /* Bottom Nav highlight logic */
-  const isTransferArea =
-    activePage === 'transfers' || activePage === 'deposit' || activePage === 'wire-transfer';
+  const isTransferArea = activePage === 'transfers' || activePage === 'wire-transfer';
+  const isDepositPage = activePage === 'deposit';
   const isTxArea =
     activePage === 'transaction-history' || activePage === 'pending-transactions';
-  const isProfileArea =
-    activePage === 'profile' ||
-    activePage === 'accounts' ||
-    activePage === 'kyc' ||
-    activePage === 'notifications' ||
-    activePage === 'support';
 
   /* Handlers */
+  const handleCopyDetail = (label: string, val: string) => {
+    navigator.clipboard?.writeText(val).catch(() => {});
+    setCopiedField(label);
+    onToast(`${label} copied`);
+    setTimeout(() => setCopiedField(null), 1600);
+  };
+
   const handleDownloadReceipt = (tx: BankTransaction) => {
     const content = [
       'VALTIER FINANCIAL GROUP — TRANSACTION RECEIPT',
@@ -463,7 +700,9 @@ export function MemberMobilePortal({
       mode: sendMode,
       sourceAccountId,
       recipientName: recipientName.trim(),
-      bankName: recipientBank.trim() || (sendMode === 'international' ? 'International Bank' : 'External Bank'),
+      bankName:
+        recipientBank.trim() ||
+        (sendMode === 'international' ? 'International Bank' : 'External Bank'),
       amount: numeric,
       description: sendNote.trim() || `Transfer to ${recipientName.trim()}`,
       category: 'Transfer',
@@ -495,7 +734,9 @@ export function MemberMobilePortal({
       return;
     }
     if (wirePin.trim() !== expectedPin) {
-      setWireError('Invalid 4-digit Transfer PIN. Manage your PIN in Profile → Profile & Security.');
+      setWireError(
+        'Invalid 4-digit Transfer PIN. Manage your PIN in Profile → Profile & Security.'
+      );
       return;
     }
     const err = onCreateWireTransfer({
@@ -609,335 +850,1105 @@ export function MemberMobilePortal({
 
   const renderTransactionRow = (tx: BankTransaction) => {
     const isCredit = tx.amount >= 0;
+    const statusLabel =
+      tx.status === 'approved'
+        ? 'Completed'
+        : tx.status === 'pending'
+          ? 'Pending'
+          : 'Declined';
     return (
       <button
         key={tx.id}
         type="button"
-        className="tx"
+        className="cbm-tx-row"
         onClick={() => setReceiptTx(tx)}
       >
         <div
-          className="lg"
+          className="cbm-tx-av"
           style={{
+            background: isCredit ? 'rgba(16, 185, 129, 0.14)' : 'rgba(23, 52, 232, 0.12)',
             color: isCredit ? 'var(--green)' : 'var(--pri)',
           }}
         >
-          {isCredit ? <ArrowDownLeft size={20} /> : <ArrowUpRight size={20} />}
+          {(tx.description || 'V')[0].toUpperCase()}
+          <span
+            className="cbm-tx-subbadge"
+            style={{
+              background:
+                tx.status === 'declined'
+                  ? 'var(--red)'
+                  : isCredit
+                    ? 'var(--green)'
+                    : 'var(--pri)',
+            }}
+          >
+            {isCredit ? <ArrowDownLeft size={10} /> : <ArrowUpRight size={10} />}
+          </span>
         </div>
-        <div className="tx-mid">
-          <b>{tx.description}</b>
-          <small>
-            {tx.date}
-            {tx.status !== 'approved' ? ` · ${tx.status}` : ''}
-          </small>
-          {tx.status === 'declined' && tx.declineReason && (
-            <small style={{ color: 'var(--red)' }}>Reason: {tx.declineReason}</small>
-          )}
+        <div className="tx-mid" style={{ minWidth: 0, flex: 1 }}>
+          <div
+            style={{
+              fontWeight: 600,
+              fontSize: 14,
+              color: 'var(--ink)',
+              whiteSpace: 'nowrap',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+            }}
+          >
+            {tx.description}
+          </div>
+          <div style={{ fontSize: 12, color: 'var(--mute)', marginTop: 2 }}>
+            {tx.date} · {tx.category}
+          </div>
+          <div
+            style={{
+              fontSize: 11.5,
+              marginTop: 1,
+              color:
+                tx.status === 'declined'
+                  ? 'var(--red)'
+                  : tx.status === 'pending'
+                    ? '#d97706'
+                    : 'var(--mute)',
+            }}
+          >
+            · {statusLabel}
+            {tx.status === 'declined' && tx.declineReason ? ` — ${tx.declineReason}` : ''}
+          </div>
         </div>
-        <span className={`a ${isCredit ? 'g' : 'r'}`}>
+        <div
+          className="cbm-tnum"
+          style={{
+            marginLeft: 'auto',
+            fontWeight: 700,
+            fontSize: 14.5,
+            whiteSpace: 'nowrap',
+            color: isCredit ? 'var(--green)' : 'var(--ink)',
+          }}
+        >
           {isCredit ? '+' : '-'}
           {formatCurrency(Math.abs(tx.amount))}
-        </span>
+        </div>
       </button>
     );
   };
 
-  return (
-    <div className="cbm-root" data-theme={isDark ? 'dark' : 'light'}>
-      {/* Exact decorative geometric SVG background */}
-      <div className="bgd" aria-hidden="true">
-        <svg viewBox="0 0 400 800" preserveAspectRatio="xMidYMid slice" fill="none" stroke="currentColor" strokeWidth="1.5">
-          <circle cx="400" cy="90" r="120" />
-          <circle cx="400" cy="90" r="85" />
-          <circle cx="400" cy="90" r="50" />
-          <circle cx="-10" cy="640" r="140" />
-          <circle cx="-10" cy="640" r="100" />
-          <circle cx="-10" cy="640" r="60" />
-          <path d="M0 470C90 430 150 520 250 480S360 400 400 430" />
-          <path d="M0 500C90 460 150 550 250 510S360 430 400 460" />
-          <g fill="currentColor" stroke="none">
-            <circle cx="40" cy="250" r="2" />
-            <circle cx="60" cy="250" r="2" />
-            <circle cx="80" cy="250" r="2" />
-            <circle cx="40" cy="270" r="2" />
-            <circle cx="60" cy="270" r="2" />
-            <circle cx="80" cy="270" r="2" />
-            <circle cx="330" cy="560" r="2" />
-            <circle cx="350" cy="560" r="2" />
-            <circle cx="370" cy="560" r="2" />
-            <circle cx="330" cy="580" r="2" />
-            <circle cx="350" cy="580" r="2" />
-            <circle cx="370" cy="580" r="2" />
-          </g>
-        </svg>
-      </div>
+  /* Top Header Row shared across Dashboard Hero & Sub-Pages */
+  const renderHeaderRow = () => (
+    <div className="cbm-hdr" ref={profileDropRef}>
+      {/* Left: Normal Profile Icon button that opens Profile & Settings dropdown */}
+      <button
+        type="button"
+        className="cbm-icon-btn"
+        aria-label="Profile and Settings menu"
+        aria-expanded={profileMenuOpen}
+        onClick={() => setProfileMenuOpen((v) => !v)}
+      >
+        <User size={20} />
+      </button>
 
-      <div className="cbm-shell">
-        {/* Exact Top Bar + Hero Balance Carousel (when on Dashboard) */}
-        <div
-          id="top"
-          className={activePage === 'dashboard' ? 'hero' : ''}
-          style={
-            activePage === 'dashboard'
-              ? {
-                  backgroundImage: `linear-gradient(180deg,rgba(10,40,170,.22),rgba(10,35,150,.5)),url("${HERO_BG_URI}")`,
-                }
-              : undefined
-          }
-        >
-          <header>
+      {/* Center: Live Search bar */}
+      <div className="cbm-search-wrap" ref={searchWrapRef}>
+        <div className="cbm-search">
+          <Search size={16} style={{ opacity: 0.85, flex: 'none' }} />
+          <input
+            type="text"
+            value={searchQuery}
+            onFocus={() => setSearchFocused(true)}
+            onChange={(e) => {
+              setSearchQuery(e.target.value);
+              setSearchFocused(true);
+            }}
+            placeholder="Search"
+            aria-label="Search transactions, accounts, or actions"
+          />
+          {searchQuery && (
             <button
               type="button"
-              className="u"
-              onClick={() => {
-                setProfileSubView('menu');
-                onNavigate('profile');
-              }}
+              onClick={() => setSearchQuery('')}
+              aria-label="Clear search"
+              style={{ display: 'grid', placeItems: 'center', opacity: 0.8 }}
             >
-              <img src={DEFAULT_MEMBER_AVATAR} alt={state.profile.fullName} />
-              <div>
-                <small>Welcome back</small>
-                <b>{state.profile.fullName}</b>
-              </div>
+              <X size={14} />
             </button>
-
-            <div className="hr">
-              <button
-                type="button"
-                className="bell"
-                onClick={onToggleTheme}
-                aria-label="Switch light or dark mode"
-              >
-                {isDark ? (
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                    <circle cx="12" cy="12" r="4" />
-                    <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4" />
-                  </svg>
-                ) : (
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
-                  </svg>
-                )}
-              </button>
-
-              <button
-                type="button"
-                className="bell"
-                onClick={() => onNavigate('notifications')}
-                aria-label="Notifications"
-              >
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0" />
-                </svg>
-                {unreadNotifications > 0 && <i />}
-              </button>
-            </div>
-          </header>
-
-          {activePage === 'dashboard' && (
-            <div className="hc">
-              <div
-                className="car"
-                ref={carRef}
-                onScroll={() => {
-                  const el = carRef.current;
-                  if (!el || el.clientWidth === 0) return;
-                  const idx = Math.min(
-                    orderedAccounts.length - 1,
-                    Math.max(0, Math.round(el.scrollLeft / el.clientWidth))
-                  );
-                  if (idx !== carIndex) {
-                    setCarIndex(idx);
-                    const acc = orderedAccounts[idx];
-                    if (acc) onSelectPrimaryAccount(acc.id);
-                  }
-                }}
-              >
-                {orderedAccounts.map((acc, idx) => (
-                  <div key={acc.id} className={idx % 2 === 1 ? 'bc cr' : 'bc'}>
-                    <div className="bh">
-                      <span>
-                        {acc.name} Balance{' '}
-                        <span style={{ opacity: 0.78, fontSize: 12 }}>({acc.maskedNumber})</span>
-                      </span>
-                      <button
-                        type="button"
-                        className={`pill ${acc.status === 'Frozen' ? 'frozen' : ''}`}
-                        onClick={() => onNavigate('accounts')}
-                      >
-                        {acc.status === 'Frozen' ? 'Frozen' : 'USD ⌄'}
-                      </button>
-                    </div>
-
-                    <div className="am">
-                      <span className="v">
-                        {hideBalances ? '$ ••••••' : formatCurrency(acc.balance)}
-                      </span>
-                      <button
-                        type="button"
-                        className="eye"
-                        aria-label={hideBalances ? 'Show balance' : 'Hide balance'}
-                        onClick={() => setHideBalances((h) => !h)}
-                      >
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2">
-                          <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8S1 12 1 12z" />
-                          <circle cx="12" cy="12" r="3" />
-                        </svg>
-                      </button>
-                    </div>
-
-                    {acc.status === 'Frozen' && acc.freezeReason && (
-                      <div
-                        style={{
-                          marginBottom: 10,
-                          padding: '6px 10px',
-                          borderRadius: 10,
-                          background: 'rgba(224,82,79,.32)',
-                          fontSize: 11.5,
-                          color: '#fff',
-                        }}
-                      >
-                        Frozen: {acc.freezeReason}
-                      </div>
-                    )}
-
-                    <div className="ie">
-                      <div className="in">
-                        Income
-                        <b>
-                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                            <path d="M17 7 7 17M17 17H7V7" />
-                          </svg>
-                          {hideBalances ? '••••' : formatCurrency(incomeTotal)}
-                        </b>
-                      </div>
-                      <div className="ex">
-                        Expenditure
-                        <b>
-                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                            <path d="M7 17 17 7M7 7h10v10" />
-                          </svg>
-                          {hideBalances ? '••••' : formatCurrency(expenseTotal)}
-                        </b>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              <div className="dots">
-                {orderedAccounts.map((acc, idx) => (
-                  <i key={acc.id} className={idx === carIndex ? 'on' : ''} />
-                ))}
-              </div>
-            </div>
           )}
         </div>
 
-        {/* Main Screen Content */}
-        <main>
-          {/* SCREEN 0: DASHBOARD — 100% EXACT HTML STRUCTURE */}
-          {activePage === 'dashboard' && (
-            <section className="scr">
+        {searchFocused && searchResults && (
+          <div className="cbm-search-pop">
+            {searchResults.actions.length === 0 && searchResults.txs.length === 0 ? (
+              <div style={{ padding: '14px 10px', textAlign: 'center', color: 'var(--mute)', fontSize: 13 }}>
+                No matches for &ldquo;{searchQuery}&rdquo;
+              </div>
+            ) : (
+              <>
+                {searchResults.actions.length > 0 && (
+                  <div style={{ marginBottom: 6 }}>
+                    <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--mute)', padding: '4px 8px' }}>
+                      Quick Actions
+                    </div>
+                    {searchResults.actions.map((item) => (
+                      <button
+                        key={item.label}
+                        type="button"
+                        className="cbm-profile-drop-item"
+                        onClick={() => {
+                          setSearchQuery('');
+                          setSearchFocused(false);
+                          item.run();
+                        }}
+                      >
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ fontWeight: 600, fontSize: 13 }}>{item.label}</div>
+                          <div style={{ fontSize: 11.5, color: 'var(--mute)' }}>{item.sub}</div>
+                        </div>
+                        <span className="cbm-right">
+                          <ChevronRight size={15} />
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {searchResults.txs.length > 0 && (
+                  <div>
+                    <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--mute)', padding: '4px 8px' }}>
+                      Transactions
+                    </div>
+                    {searchResults.txs.map((tx) => (
+                      <button
+                        key={tx.id}
+                        type="button"
+                        className="cbm-profile-drop-item"
+                        onClick={() => {
+                          setSearchFocused(false);
+                          setReceiptTx(tx);
+                        }}
+                      >
+                        <div style={{ minWidth: 0, flex: 1 }}>
+                          <div style={{ fontWeight: 600, fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            {tx.description}
+                          </div>
+                          <div style={{ fontSize: 11, color: 'var(--mute)' }}>{tx.date}</div>
+                        </div>
+                        <span
+                          className="cbm-tnum"
+                          style={{
+                            fontWeight: 700,
+                            fontSize: 13,
+                            color: tx.amount >= 0 ? 'var(--green)' : 'var(--ink)',
+                          }}
+                        >
+                          {tx.amount >= 0 ? '+' : '-'}
+                          {formatCurrency(Math.abs(tx.amount))}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Right: 2 Circular Action Buttons (Notifications + Cards) */}
+      <button
+        type="button"
+        className="cbm-icon-btn"
+        aria-label="Notifications"
+        onClick={() => onNavigate('notifications')}
+      >
+        <Bell size={19} />
+        {unreadNotifications > 0 && <span className="cbm-dot" />}
+      </button>
+
+      <button
+        type="button"
+        className="cbm-icon-btn"
+        aria-label="Virtual Cards"
+        onClick={() => onNavigate('cards')}
+      >
+        <CreditCard size={19} />
+      </button>
+
+      {/* Profile & Settings Dropdown (opens when top-left Profile Icon is clicked) */}
+      {profileMenuOpen && (
+        <div className="cbm-profile-drop" role="menu" aria-label="Profile Settings">
+          <div className="cbm-profile-drop-head">
+            <div className="cbm-profile-drop-avatar">
+              <User size={20} />
+            </div>
+            <div style={{ minWidth: 0, flex: 1 }}>
               <div
-                className="pb"
-                ref={promoRef}
-                onPointerDown={() => {
-                  promoPausedRef.current = true;
-                  window.setTimeout(() => {
-                    promoPausedRef.current = false;
-                  }, 6000);
-                }}
-                onScroll={() => {
-                  const el = promoRef.current;
-                  if (!el) return;
-                  const maxScroll = el.scrollWidth - el.clientWidth;
-                  if (maxScroll <= 0) return;
-                  const idx = Math.round((el.scrollLeft / maxScroll) * 2);
-                  setPromoIndex(Math.min(2, Math.max(0, idx)));
+                style={{
+                  fontWeight: 700,
+                  fontSize: 14.5,
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
                 }}
               >
-                <button
-                  type="button"
-                  className="pc"
-                  style={{ ['--t' as string]: '#4a3fc8' }}
-                  onClick={() => onNavigate('transfers')}
-                >
-                  <img className="pg" src={PROMO_TRANSFER_URI} alt="Paper plane illustration" />
-                  <span className="px">
-                    <b>Zero-fee transfers this month</b>
-                    <small>Send money with no charges until month end</small>
-                    <em>Send now &#8250;</em>
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  className="pc"
-                  style={{ ['--t' as string]: '#18784c' }}
-                  onClick={() => onNavigate('cards')}
-                >
-                  <img className="pg" src={PROMO_CARD_URI} alt="Virtual cards illustration" />
-                  <span className="px">
-                    <b>Your virtual card is ready</b>
-                    <small>View card details and manage security</small>
-                    <em>View card &#8250;</em>
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  className="pc"
-                  style={{ ['--t' as string]: '#b4531a' }}
-                  onClick={() => onNavigate('deposit')}
-                >
-                  <img className="pg" src={PROMO_BONUS_URI} alt="Deposit illustration" />
-                  <span className="px">
-                    <b>Deposit via Bank or Crypto</b>
-                    <small>View your IBAN, SWIFT &amp; live crypto addresses</small>
-                    <em>Deposit now &#8250;</em>
-                  </span>
-                </button>
+                {state.profile.fullName}
               </div>
-
-              <div className="pdots">
-                {[0, 1, 2].map((i) => (
-                  <i key={i} className={promoIndex === i ? 'on' : ''} />
-                ))}
+              <div style={{ fontSize: 11.5, color: 'var(--mute)' }}>
+                {state.profile.clientNumber || state.profile.email} · {state.kyc.status}
               </div>
+            </div>
+            <button
+              type="button"
+              className="cbm-back-btn"
+              style={{ width: 30, height: 30 }}
+              onClick={() => setProfileMenuOpen(false)}
+              aria-label="Close profile menu"
+            >
+              <X size={14} />
+            </button>
+          </div>
 
-              <div className="sh">
-                <b>Recent Transactions</b>
-                <a
-                  href="/transaction-history"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    onNavigate('transaction-history');
+          <button
+            type="button"
+            className="cbm-profile-drop-item"
+            onClick={() => {
+              setProfileMenuOpen(false);
+              setProfileSubView('details');
+              onNavigate('profile');
+            }}
+          >
+            <User size={18} />
+            <span>Profile &amp; Security</span>
+            <span className="cbm-right">
+              <ChevronRight size={15} />
+            </span>
+          </button>
+
+          <button
+            type="button"
+            className="cbm-profile-drop-item"
+            onClick={() => {
+              setProfileMenuOpen(false);
+              onNavigate('accounts');
+            }}
+          >
+            <Building size={18} />
+            <span>My Accounts &amp; Bank Details</span>
+            <span className="cbm-right">
+              {orderedAccounts.length}
+              <ChevronRight size={15} />
+            </span>
+          </button>
+
+          <button
+            type="button"
+            className="cbm-profile-drop-item"
+            onClick={() => {
+              setProfileMenuOpen(false);
+              setDepositInitialTab('bank');
+              onNavigate('deposit');
+            }}
+          >
+            <Wallet size={18} />
+            <span>Deposit (Bank &amp; Crypto)</span>
+            <span className="cbm-right">
+              <ChevronRight size={15} />
+            </span>
+          </button>
+
+          <button
+            type="button"
+            className="cbm-profile-drop-item"
+            onClick={() => {
+              setProfileMenuOpen(false);
+              onNavigate('kyc');
+            }}
+          >
+            <ShieldCheck size={18} />
+            <span>KYC Verification</span>
+            <span className="cbm-right">
+              <span
+                className={`cbm-badge ${
+                  state.kyc.status === 'Approved'
+                    ? 'ok'
+                    : state.kyc.status === 'Pending Review'
+                      ? 'warn'
+                      : 'pri'
+                }`}
+              >
+                {state.kyc.status}
+              </span>
+            </span>
+          </button>
+
+          <button
+            type="button"
+            className="cbm-profile-drop-item"
+            onClick={() => {
+              setProfileMenuOpen(false);
+              onNavigate('pending-transactions');
+            }}
+          >
+            <Clock size={18} />
+            <span>Pending Transactions</span>
+            <span className="cbm-right">
+              {pendingCount > 0 && <span className="cbm-badge warn">{pendingCount}</span>}
+              <ChevronRight size={15} />
+            </span>
+          </button>
+
+          <button
+            type="button"
+            className="cbm-profile-drop-item"
+            onClick={() => {
+              setProfileMenuOpen(false);
+              onNavigate('notifications');
+            }}
+          >
+            <Bell size={18} />
+            <span>Notifications</span>
+            <span className="cbm-right">
+              {unreadNotifications > 0 && (
+                <span className="cbm-badge err">{unreadNotifications}</span>
+              )}
+              <ChevronRight size={15} />
+            </span>
+          </button>
+
+          <button
+            type="button"
+            className="cbm-profile-drop-item"
+            onClick={() => {
+              setProfileMenuOpen(false);
+              onNavigate('support');
+            }}
+          >
+            <HelpCircle size={18} />
+            <span>Help Centre &amp; Support</span>
+            <span className="cbm-right">
+              <ChevronRight size={15} />
+            </span>
+          </button>
+
+          <button
+            type="button"
+            className="cbm-profile-drop-item"
+            onClick={() => {
+              setProfileMenuOpen(false);
+              setProfileSubView('preferences');
+              onNavigate('profile');
+            }}
+          >
+            <Settings size={18} />
+            <span>Settings &amp; Language</span>
+            <span className="cbm-right">
+              <ChevronRight size={15} />
+            </span>
+          </button>
+
+          <button
+            type="button"
+            className="cbm-profile-drop-item"
+            onClick={onToggleTheme}
+          >
+            {isDark ? <Sun size={18} /> : <Moon size={18} />}
+            <span>{isDark ? 'Light Theme' : 'Dark Theme'}</span>
+            <span className="cbm-right">{isDark ? 'On' : 'Off'}</span>
+          </button>
+
+          <button
+            type="button"
+            className="cbm-profile-drop-item"
+            onClick={() => {
+              setProfileMenuOpen(false);
+              onNavigate('home');
+            }}
+          >
+            <Home size={18} />
+            <span>Website Home</span>
+            <span className="cbm-right">
+              <ChevronRight size={15} />
+            </span>
+          </button>
+
+          <div style={{ borderTop: '1px solid var(--ln)', margin: '6px 0' }} />
+
+          <button
+            type="button"
+            className="cbm-profile-drop-item"
+            style={{ color: 'var(--red)' }}
+            onClick={() => {
+              setProfileMenuOpen(false);
+              onLogout();
+            }}
+          >
+            <LogOut size={18} style={{ color: 'var(--red)' }} />
+            <span>Sign Out</span>
+          </button>
+        </div>
+      )}
+    </div>
+  );
+
+  const currentPromo = promos[promoIndex] ?? promos[0];
+
+  return (
+    <div className="cbm-root" data-theme={isDark ? 'dark' : 'light'}>
+      <div className="cbm-shell">
+        {/* TOP AREA: Deep Blue Hero on Dashboard, Compact Header on Sub-Pages */}
+        {activePage === 'dashboard' ? (
+          <div className="cbm-hero">
+            {renderHeaderRow()}
+
+            {/* Centered Hero Balance */}
+            <div className="cbm-bal-center">
+              <div className="cbm-bal-label">
+                <span>
+                  {primaryAccount?.name || 'Main'} - USD
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setHideBalances((h) => !h)}
+                  aria-label={hideBalances ? 'Show balance' : 'Hide balance'}
+                  style={{
+                    color: 'rgba(255,255,255,0.85)',
+                    display: 'grid',
+                    placeItems: 'center',
+                    padding: 4,
                   }}
                 >
-                  View all
-                </a>
+                  {hideBalances ? <EyeOff size={15} /> : <Eye size={15} />}
+                </button>
               </div>
 
-              <div className="tl">
-                {recentGroups.length === 0 ? (
-                  <div style={{ padding: '24px 8px', textAlign: 'center', color: 'var(--mute)' }}>
-                    No transactions yet. Submit a deposit or transfer to get started.
-                  </div>
+              <div className="cbm-bal-amount cbm-tnum">
+                {hideBalances ? (
+                  <span className="cbm-bal-major">$ ••••••</span>
                 ) : (
-                  recentGroups.map((group) => (
-                    <div key={group.label}>
-                      <div className="dh">{group.label}</div>
-                      {group.items.map(renderTransactionRow)}
-                    </div>
-                  ))
+                  <>
+                    <span className="cbm-bal-major">{primaryParts.whole}</span>
+                    <span className="cbm-bal-minor">{primaryParts.cents}</span>
+                  </>
                 )}
+              </div>
+
+              {primaryAccount?.status === 'Frozen' && (
+                <div
+                  style={{
+                    maxWidth: 320,
+                    margin: '0 auto 14px',
+                    padding: '6px 12px',
+                    borderRadius: 12,
+                    background: 'rgba(229, 72, 77, 0.34)',
+                    fontSize: 12,
+                    color: '#fff',
+                  }}
+                >
+                  Account Frozen{primaryAccount.freezeReason ? `: ${primaryAccount.freezeReason}` : ''}
+                </div>
+              )}
+
+              <button
+                type="button"
+                className="cbm-accounts-pill"
+                onClick={() => setShowAccountsSheet(true)}
+              >
+                Accounts
+              </button>
+            </div>
+
+            {/* 4 Circular Quick Action Buttons (Add money | Transfer | Details | More) */}
+            <div className="cbm-hero-actions">
+              <button
+                type="button"
+                className="cbm-hero-act"
+                onClick={() => {
+                  setDepositInitialTab('bank');
+                  onNavigate('deposit');
+                }}
+              >
+                <span className="cbm-hero-act-circle">
+                  <Plus size={22} />
+                </span>
+                <span>Add money</span>
+              </button>
+
+              <button
+                type="button"
+                className="cbm-hero-act"
+                onClick={() => onNavigate('transfers')}
+              >
+                <span className="cbm-hero-act-circle">
+                  <ArrowLeftRight size={20} />
+                </span>
+                <span>Transfer</span>
+              </button>
+
+              <button
+                type="button"
+                className="cbm-hero-act"
+                onClick={() => setShowDetailsModal(true)}
+              >
+                <span className="cbm-hero-act-circle">
+                  <List size={20} />
+                </span>
+                <span>Details</span>
+              </button>
+
+              <button
+                type="button"
+                className="cbm-hero-act"
+                onClick={() => setShowMoreSheet(true)}
+              >
+                <span className="cbm-hero-act-circle">
+                  <MoreHorizontal size={22} />
+                </span>
+                <span>More</span>
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="cbm-topbar-flat">{renderHeaderRow()}</div>
+        )}
+
+        {/* MAIN CONTENT */}
+        <main>
+          {/* SCREEN 0: DASHBOARD (EXACT 4-SCREENSHOT ARCHITECTURE) */}
+          {activePage === 'dashboard' && (
+            <section className="cbm-dash-body">
+              {/* 1. Dismissible Promo Banner overlapping bottom of blue hero */}
+              {!promoDismissed && (
+                <>
+                  <div style={{ position: 'relative' }}>
+                    <button
+                      type="button"
+                      className="cbm-promo-card"
+                      onClick={currentPromo.onClick}
+                    >
+                      <div style={{ maxWidth: '72%' }}>
+                        <div style={{ fontSize: 15.5, fontWeight: 700, color: 'var(--ink)' }}>
+                          {currentPromo.title}
+                        </div>
+                        <div style={{ fontSize: 12.5, color: 'var(--mute)', marginTop: 4, lineHeight: 1.4 }}>
+                          {currentPromo.desc}
+                        </div>
+                      </div>
+
+                      {/* Crisp custom geometric emblem */}
+                      <div
+                        style={{
+                          width: 60,
+                          height: 60,
+                          borderRadius: 16,
+                          background: `linear-gradient(135deg, ${currentPromo.accent}20, ${currentPromo.accent}42)`,
+                          display: 'grid',
+                          placeItems: 'center',
+                          color: currentPromo.accent,
+                          flex: 'none',
+                        }}
+                      >
+                        <Wallet size={26} />
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      className="cbm-promo-close"
+                      aria-label="Dismiss announcement"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setPromoDismissed(true);
+                      }}
+                    >
+                      <X size={15} />
+                    </button>
+                  </div>
+
+                  <div className="cbm-promo-dots">
+                    {promos.map((p, idx) => (
+                      <button
+                        key={p.title}
+                        type="button"
+                        className={promoIndex === idx ? 'on' : ''}
+                        aria-label={`Slide ${idx + 1}`}
+                        onClick={() => setPromoIndex(idx)}
+                      />
+                    ))}
+                  </div>
+                </>
+              )}
+
+              <div className="cbm-dash-grid">
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                  {/* 2. Recent Transactions Card (Screenshot 2) */}
+                  <div className="cbm-card">
+                    <div className="cbm-tx-head">
+                      <span>Transaction</span>
+                      <span>Amount</span>
+                    </div>
+
+                    {recentPreview.length === 0 ? (
+                      <div style={{ padding: '18px 6px', textAlign: 'center', color: 'var(--mute)', fontSize: 13 }}>
+                        No transactions yet. Tap Add money or Transfer to begin.
+                      </div>
+                    ) : (
+                      recentPreview.map(renderTransactionRow)
+                    )}
+
+                    <button
+                      type="button"
+                      className="cbm-see-all"
+                      onClick={() => onNavigate('transaction-history')}
+                    >
+                      See all
+                    </button>
+                  </div>
+
+                  {/* 3. Widgets 2x2 Section (Screenshots 2 & 3) */}
+                  <div className="cbm-sec-title">Widgets</div>
+                  <div className="cbm-widgets">
+                    {/* Widget 1: Spend this month + SVG area sparkline */}
+                    <button
+                      type="button"
+                      className="cbm-widget"
+                      onClick={() => {
+                        setTxFilter('out');
+                        onNavigate('transaction-history');
+                      }}
+                    >
+                      <div>
+                        <div className="cbm-widget-kicker">Spend this month</div>
+                        <div className="cbm-widget-val cbm-tnum">
+                          {hideBalances ? '••••' : formatCurrency(expenseTotal)}
+                        </div>
+                        <div className="cbm-widget-delta" style={{ color: 'var(--red)' }}>
+                          Outflow
+                        </div>
+                      </div>
+                      <svg
+                        viewBox="0 0 120 46"
+                        style={{ width: '100%', height: 46, marginTop: 6 }}
+                        aria-hidden="true"
+                      >
+                        <defs>
+                          <linearGradient id="valtierSpendGrad" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stopColor="#1734e8" stopOpacity="0.32" />
+                            <stop offset="100%" stopColor="#1734e8" stopOpacity="0.02" />
+                          </linearGradient>
+                        </defs>
+                        <path d={spendSparkPath.area} fill="url(#valtierSpendGrad)" />
+                        <path
+                          d={spendSparkPath.line}
+                          fill="none"
+                          stroke="#1734e8"
+                          strokeWidth="2.4"
+                          strokeLinecap="round"
+                        />
+                      </svg>
+                    </button>
+
+                    {/* Widget 2: Total wealth + 3 overlapping colored dots */}
+                    <button
+                      type="button"
+                      className="cbm-widget"
+                      onClick={() => onNavigate('accounts')}
+                    >
+                      <div>
+                        <div className="cbm-widget-kicker">Total wealth</div>
+                        <div className="cbm-widget-val cbm-tnum">
+                          {hideBalances ? '••••' : formatCurrency(combinedBalance)}
+                        </div>
+                        <div className="cbm-widget-delta" style={{ color: 'var(--pri)' }}>
+                          +{hideBalances ? '••' : formatCurrency(incomeTotal)} in
+                        </div>
+                      </div>
+                      <div className="cbm-wealth-dots" aria-hidden="true">
+                        <span style={{ background: '#1734e8' }} />
+                        <span style={{ background: '#475569' }} />
+                        <span style={{ background: '#10b981' }} />
+                      </div>
+                    </button>
+
+                    {/* Widget 3: Virtual Card (Matches Disposable Card widget in Screenshot 3) */}
+                    <button
+                      type="button"
+                      className="cbm-widget"
+                      style={{ alignItems: 'center', textAlign: 'center' }}
+                      onClick={() => onNavigate('cards')}
+                    >
+                      <div style={{ width: '100%' }}>
+                        <div className="cbm-mini-card">
+                          <div style={{ fontSize: 6.5, opacity: 0.75, textAlign: 'left' }}>
+                            Valtier
+                          </div>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 7.5 }}>
+                            <span>•••• {activeCard ? activeCard.cardNumber.slice(-4) : '0000'}</span>
+                            <span style={{ fontWeight: 700 }}>{activeCard?.network || 'VISA'}</span>
+                          </div>
+                        </div>
+                        <div style={{ fontWeight: 600, fontSize: 14, color: 'var(--ink)' }}>
+                          Virtual Card
+                        </div>
+                        <div style={{ fontSize: 11.5, color: 'var(--mute)', marginTop: 2 }}>
+                          {activeCard ? activeCard.status : 'Apply now'}
+                        </div>
+                      </div>
+                      <span
+                        style={{
+                          width: 40,
+                          height: 40,
+                          borderRadius: '50%',
+                          background: 'var(--pri-soft)',
+                          color: 'var(--pri)',
+                          display: 'grid',
+                          placeItems: 'center',
+                          marginTop: 8,
+                        }}
+                      >
+                        <Eye size={19} />
+                      </span>
+                    </button>
+
+                    {/* Widget 4: Quick Send / Member Card (Matches Screenshot 3 right widget) */}
+                    <div className="cbm-widget" style={{ alignItems: 'center', textAlign: 'center' }}>
+                      <div>
+                        <div
+                          style={{
+                            width: 44,
+                            height: 44,
+                            borderRadius: '50%',
+                            background: 'var(--pri-soft)',
+                            color: 'var(--pri)',
+                            display: 'grid',
+                            placeItems: 'center',
+                            margin: '0 auto 6px',
+                          }}
+                        >
+                          <User size={20} />
+                        </div>
+                        <div
+                          style={{
+                            fontWeight: 600,
+                            fontSize: 14,
+                            color: 'var(--ink)',
+                            maxWidth: 130,
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          {recentPayees[0]?.name || state.profile.firstName || 'Quick Send'}
+                        </div>
+                      </div>
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: 10,
+                          marginTop: 10,
+                        }}
+                      >
+                        <button
+                          type="button"
+                          aria-label="Wire transfer"
+                          onClick={() => onNavigate('wire-transfer')}
+                          style={{
+                            width: 32,
+                            height: 32,
+                            borderRadius: '50%',
+                            display: 'grid',
+                            placeItems: 'center',
+                            color: 'var(--sub)',
+                          }}
+                        >
+                          <GitBranch size={16} />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label="Send money"
+                          onClick={() => onNavigate('transfers')}
+                          style={{
+                            width: 42,
+                            height: 42,
+                            borderRadius: '50%',
+                            background: 'var(--pri-soft)',
+                            color: 'var(--pri)',
+                            display: 'grid',
+                            placeItems: 'center',
+                          }}
+                        >
+                          <ArrowUp size={20} />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label="Deposit money"
+                          onClick={() => {
+                            setDepositInitialTab('bank');
+                            onNavigate('deposit');
+                          }}
+                          style={{
+                            width: 32,
+                            height: 32,
+                            borderRadius: '50%',
+                            display: 'grid',
+                            placeItems: 'center',
+                            color: 'var(--sub)',
+                          }}
+                        >
+                          <ArrowDown size={16} />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                  {/* 4. Pending Payments Card (Matches Upcoming payments in Screenshot 3) */}
+                  <div className="cbm-card">
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        marginBottom: 8,
+                      }}
+                    >
+                      <span style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--mute)' }}>
+                        Pending payments
+                      </span>
+                      {pendingCount > 0 && (
+                        <button
+                          type="button"
+                          style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--pri)' }}
+                          onClick={() => onNavigate('pending-transactions')}
+                        >
+                          View all ({pendingCount})
+                        </button>
+                      )}
+                    </div>
+
+                    {pendingTransactions.length === 0 ? (
+                      <div
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          padding: '8px 0',
+                          gap: 10,
+                        }}
+                      >
+                        <span style={{ fontSize: 13, color: 'var(--mute)' }}>
+                          No pending transfers or deposits right now.
+                        </span>
+                        <button
+                          type="button"
+                          className="cbm-copy-btn"
+                          onClick={() => {
+                            setTransferSubTab('bills');
+                            onNavigate('transfers');
+                          }}
+                        >
+                          Pay Bill
+                        </button>
+                      </div>
+                    ) : (
+                      pendingTransactions.slice(0, 3).map((tx) => (
+                        <button
+                          key={tx.id}
+                          type="button"
+                          className="cbm-tx-row"
+                          onClick={() => setReceiptTx(tx)}
+                        >
+                          <div
+                            className="cbm-tx-av"
+                            style={{ background: '#1734e8', color: '#fff' }}
+                          >
+                            {(tx.description || 'P')[0].toUpperCase()}
+                          </div>
+                          <div style={{ minWidth: 0, flex: 1 }}>
+                            <div
+                              style={{
+                                fontWeight: 600,
+                                fontSize: 14,
+                                color: 'var(--ink)',
+                                whiteSpace: 'nowrap',
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                              }}
+                            >
+                              {tx.description}
+                            </div>
+                            <div style={{ fontSize: 12, color: 'var(--mute)' }}>
+                              Pending · {tx.dateShort || tx.date}
+                            </div>
+                          </div>
+                          <div className="cbm-tnum" style={{ fontWeight: 700, fontSize: 14 }}>
+                            {formatCurrency(Math.abs(tx.amount))}
+                          </div>
+                        </button>
+                      ))
+                    )}
+                  </div>
+
+                  {/* 5. Total Wealth Breakdown Card (Matches Screenshots 3 & 4) */}
+                  <div className="cbm-card">
+                    <div style={{ fontSize: 13, fontWeight: 500, color: 'var(--mute)' }}>
+                      Total Wealth
+                    </div>
+                    <div
+                      className="cbm-tnum"
+                      style={{
+                        fontSize: 24,
+                        fontWeight: 700,
+                        letterSpacing: -0.5,
+                        margin: '4px 0 12px',
+                      }}
+                    >
+                      {hideBalances ? '$ ••••••' : formatCurrency(combinedBalance)}
+                    </div>
+
+                    <button
+                      type="button"
+                      className="cbm-wealth-row"
+                      onClick={() => onNavigate('accounts')}
+                    >
+                      <span className="cbm-wealth-ico" style={{ background: '#0e9aa7' }}>
+                        <Link2 size={18} />
+                      </span>
+                      <span style={{ fontWeight: 600, fontSize: 14.5 }}>Linked</span>
+                      <span
+                        className="cbm-tnum"
+                        style={{ marginLeft: 'auto', fontWeight: 600, color: 'var(--sub)' }}
+                      >
+                        {hideBalances ? '••••' : formatCurrency(linkedBalance)}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      className="cbm-wealth-row"
+                      onClick={() => onNavigate('accounts')}
+                    >
+                      <span className="cbm-wealth-ico" style={{ background: '#261ad4' }}>
+                        <Coins size={18} />
+                      </span>
+                      <span style={{ fontWeight: 600, fontSize: 14.5 }}>Cash</span>
+                      <span
+                        className="cbm-tnum"
+                        style={{ marginLeft: 'auto', fontWeight: 600, color: 'var(--sub)' }}
+                      >
+                        {hideBalances ? '••••' : formatCurrency(cashBalance)}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      className="cbm-wealth-row"
+                      onClick={() => onNavigate('wire-transfer')}
+                    >
+                      <span className="cbm-wealth-ico" style={{ background: '#2563eb' }}>
+                        <TrendingUp size={18} />
+                      </span>
+                      <div>
+                        <div style={{ fontWeight: 600, fontSize: 14.5 }}>Wire Transfers</div>
+                        <div style={{ fontSize: 12, color: 'var(--mute)' }}>
+                          Domestic &amp; international SWIFT wires
+                        </div>
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      className="cbm-wealth-row"
+                      onClick={() => {
+                        setDepositInitialTab('crypto');
+                        onNavigate('deposit');
+                      }}
+                    >
+                      <span
+                        className="cbm-wealth-ico"
+                        style={{ background: '#9333ea', fontWeight: 800, fontSize: 17 }}
+                      >
+                        ₿
+                      </span>
+                      <div>
+                        <div style={{ fontWeight: 600, fontSize: 14.5 }}>Crypto</div>
+                        <div style={{ fontSize: 12, color: 'var(--mute)' }}>
+                          Deposit via verified crypto wallets
+                        </div>
+                      </div>
+                    </button>
+                  </div>
+
+                  {/* 6. Recent Payees Card (Matches Screenshot 4) */}
+                  <div className="cbm-card">
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        marginBottom: 6,
+                      }}
+                    >
+                      <span style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--mute)' }}>
+                        Recent payees
+                      </span>
+                      <button
+                        type="button"
+                        style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--pri)' }}
+                        onClick={() => onNavigate('transfers')}
+                      >
+                        Send new
+                      </button>
+                    </div>
+
+                    <div className="cbm-payees">
+                      {recentPayees.length === 0 ? (
+                        <button
+                          type="button"
+                          className="cbm-payee-btn"
+                          onClick={() => onNavigate('transfers')}
+                        >
+                          <span
+                            className="cbm-payee-av"
+                            style={{ background: 'var(--pri-soft)', color: 'var(--pri)' }}
+                          >
+                            <Plus size={22} />
+                          </span>
+                          <span style={{ fontSize: 12.5, fontWeight: 500, color: 'var(--ink)' }}>
+                            Add payee
+                          </span>
+                        </button>
+                      ) : (
+                        recentPayees.map((p) => (
+                          <button
+                            key={p.name}
+                            type="button"
+                            className="cbm-payee-btn"
+                            onClick={() => {
+                              setRecipientName(p.name.replace('…', ''));
+                              setSendMode('local');
+                              setTransferSubTab('send');
+                              onNavigate('transfers');
+                            }}
+                          >
+                            <span className="cbm-payee-av" style={{ background: p.color }}>
+                              {p.initial}
+                              <span className="cbm-payee-v">V</span>
+                            </span>
+                            <span style={{ fontSize: 12.5, fontWeight: 500, color: 'var(--ink)' }}>
+                              {p.name}
+                            </span>
+                          </button>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                </div>
               </div>
             </section>
           )}
 
-          {/* SCREEN 1: TRANSFER HUB (Send / Deposit / Wire / Withdraw / Bills) */}
-          {isTransferArea && (
+          {/* SCREEN 1: TRANSFER & DEPOSIT HUB */}
+          {(isTransferArea || isDepositPage) && (
             <section className="scr">
               <h1>
                 {transferSubTab === 'deposit'
@@ -948,7 +1959,7 @@ export function MemberMobilePortal({
                       ? 'Withdraw'
                       : transferSubTab === 'bills'
                         ? 'Bills & Requests'
-                        : 'Transfer'}
+                        : 'Transfers'}
               </h1>
 
               <div className="flt">
@@ -1004,6 +2015,7 @@ export function MemberMobilePortal({
                   accounts={orderedAccounts}
                   primaryAccountId={state.primaryAccountId}
                   cryptoAddresses={cryptoAddresses}
+                  initialTab={depositInitialTab}
                   onRecordDeposit={onRecordDeposit}
                   onToast={onToast}
                 />
@@ -1106,7 +2118,7 @@ export function MemberMobilePortal({
                   )}
 
                   <button type="submit" className="btn">
-                    Send money
+                    <Send size={15} /> Send money
                   </button>
                 </form>
               )}
@@ -1353,7 +2365,7 @@ export function MemberMobilePortal({
             </section>
           )}
 
-          {/* SCREEN 2: VIRTUAL CARD — 100% EXACT HTML STRUCTURE */}
+          {/* SCREEN 2: VIRTUAL CARDS */}
           {activePage === 'cards' && (
             <section className="scr">
               <h1>Virtual Card</h1>
@@ -1361,7 +2373,7 @@ export function MemberMobilePortal({
                 <div className="rh">
                   <span>My Card</span>
                   <button type="button" onClick={() => setShowApplyCardModal(true)}>
-                    Add card &#8862;
+                    + Add card
                   </button>
                 </div>
 
@@ -1371,20 +2383,15 @@ export function MemberMobilePortal({
                       <svg className="bgw" viewBox="0 0 510 300" preserveAspectRatio="none">
                         <defs>
                           <linearGradient id="cg" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="0" stopColor="#4640c9" />
-                            <stop offset="1" stopColor="#37319a" />
+                            <stop offset="0" stopColor="#1614d4" />
+                            <stop offset="1" stopColor="#0b088a" />
                           </linearGradient>
                         </defs>
                         <rect width="510" height="300" fill="url(#cg)" />
-                        <circle cx="25" cy="115" r="130" fill="#5048d8" opacity=".35" />
+                        <circle cx="25" cy="115" r="130" fill="#4f46e5" opacity=".35" />
                         <path
                           d="M165 300C225 225 295 135 510 95V178C410 182 335 225 262 300Z"
-                          fill="#5149e8"
-                          opacity=".75"
-                        />
-                        <path
-                          d="M262 300C335 225 410 182 510 178V300Z"
-                          fill="#332d8c"
+                          fill="#3b82f6"
                           opacity=".55"
                         />
                       </svg>
@@ -1401,7 +2408,7 @@ export function MemberMobilePortal({
                                   borderRadius: 10,
                                   background:
                                     activeCard.status === 'declined' || activeCard.status === 'frozen'
-                                      ? 'rgba(224,82,79,.85)'
+                                      ? 'rgba(229,72,77,.85)'
                                       : 'rgba(255,255,255,.22)',
                                   fontSize: 10,
                                   textTransform: 'capitalize',
@@ -1447,18 +2454,9 @@ export function MemberMobilePortal({
                           <small>Valid thru</small>
                           {activeCard.expiry}
                         </div>
-                        {activeCard.network === 'VISA' ? (
-                          <svg className="vz" viewBox="-6 -6 1012 336" width="62" style={{ overflow: 'visible' }}>
-                            <path
-                              fill="#fff"
-                              d="M651.19.5c-70.93 0-134.32 36.77-134.32 104.69 0 77.89 112.42 83.27 112.42 122.41 0 16.48-18.88 31.23-51.14 31.23-45.77 0-79.98-20.61-79.98-20.61l-14.64 68.55s39.41 17.41 91.73 17.41c77.55 0 138.58-38.57 138.58-107.66 0-82.32-112.89-87.54-112.89-123.86 0-12.91 15.5-27.05 47.66-27.05 36.29 0 65.89 14.99 65.89 14.99l14.33-66.2S696.61.5 651.18.5zM2.22 5.5L.5 15.49s29.84 5.46 56.72 16.36c34.61 12.5 37.07 19.78 42.9 42.35l63.51 244.83h85.14L379.93 5.5h-84.94L210.73 218.67l-34.4-180.7c-3.15-20.68-19.13-32.48-38.68-32.48H2.22zm411.87 0L347.1 318.01h80.99L495.04 5.5h-80.95zM910.62 5.5c-19.57 0-29.94 10.48-37.55 28.8L754.63 318.01h84.94l16.43-47.47h103.48l9.99 47.47h74.95L976.31 5.5h-65.7zm11.04 84.26l25.17 117.65h-67.45l42.28-117.65z"
-                            />
-                          </svg>
-                        ) : (
-                          <span style={{ marginLeft: 'auto', fontWeight: 800, fontSize: 16 }}>
-                            MASTERCARD
-                          </span>
-                        )}
+                        <span style={{ marginLeft: 'auto', fontWeight: 800, fontSize: 16 }}>
+                          {activeCard.network}
+                        </span>
                       </div>
                     </div>
 
@@ -1468,7 +2466,7 @@ export function MemberMobilePortal({
                           marginTop: 12,
                           padding: 10,
                           borderRadius: 12,
-                          background: 'rgba(224,82,79,.12)',
+                          background: 'rgba(229,72,77,.12)',
                           color: 'var(--red)',
                           fontSize: 12,
                         }}
@@ -1491,15 +2489,9 @@ export function MemberMobilePortal({
                         }}
                       >
                         {showCardSecret && activeCard.status === 'approved' ? (
-                          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                            <path d="M9.9 4.2A10 10 0 0 1 12 5c7 0 10 7 10 7a13 13 0 0 1-1.7 2.7M6.6 6.6A13.5 13.5 0 0 0 2 12s3 7 10 7a9.7 9.7 0 0 0 5.4-1.6M2 2l20 20" />
-                            <path d="M14.1 14.1a3 3 0 1 1-4.2-4.2" />
-                          </svg>
+                          <EyeOff size={20} />
                         ) : (
-                          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                            <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
-                            <circle cx="12" cy="12" r="3" />
-                          </svg>
+                          <Eye size={20} />
                         )}
                       </button>
                     </div>
@@ -1531,19 +2523,14 @@ export function MemberMobilePortal({
                     <div className="act">
                       <button type="button" onClick={() => setShowCardDetailsModal(true)}>
                         <span>
-                          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                            <circle cx="12" cy="12" r="10" />
-                            <path d="M12 16v-4M12 8h.01" />
-                          </svg>
+                          <List size={20} />
                         </span>
                         Card details
                       </button>
 
                       <button type="button" onClick={() => setShowStatementModal(true)}>
                         <span>
-                          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3" />
-                          </svg>
+                          <FileText size={20} />
                         </span>
                         Statements
                       </button>
@@ -1560,10 +2547,7 @@ export function MemberMobilePortal({
                         }}
                       >
                         <span>
-                          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                            <rect x="3" y="11" width="18" height="11" rx="2" />
-                            <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-                          </svg>
+                          <ShieldCheck size={20} />
                         </span>
                         <em style={{ fontStyle: 'normal' }}>
                           {activeCard.status === 'frozen' ? 'Unblock Card' : 'Block Card'}
@@ -1635,7 +2619,7 @@ export function MemberMobilePortal({
             </section>
           )}
 
-          {/* SCREEN 3: TRANSACTIONS — 100% EXACT HTML STRUCTURE */}
+          {/* SCREEN 3: TRANSACTIONS / ACTIVITY */}
           {isTxArea && (
             <section className="scr">
               <h1>Transactions</h1>
@@ -1690,50 +2674,50 @@ export function MemberMobilePortal({
             </section>
           )}
 
-          {/* SCREEN 4: PROFILE SETTINGS & ALL LINKED SUB-VIEWS */}
+          {/* SCREEN 4: PROFILE PAGE & ALL LINKED SUB-VIEWS */}
           {activePage === 'profile' && profileSubView === 'menu' && (
             <section className="scr">
               <h1>Profile Settings</h1>
-              <div className="tl" style={{ marginTop: 14 }}>
+              <div className="tl" style={{ marginTop: 12 }}>
                 <button
                   type="button"
                   className="li"
                   onClick={() => setProfileSubView('details')}
                 >
-                  <User size={22} />
+                  <User size={20} />
                   <span>Profile &amp; Security</span>
                   <i>&#8250;</i>
                 </button>
-
                 <button
                   type="button"
                   className="li"
                   onClick={() => onNavigate('accounts')}
                 >
-                  <Building size={22} />
+                  <Building size={20} />
                   <span>My Accounts &amp; Bank Details</span>
                   <i>
                     <span className="cbm-badge pri">{orderedAccounts.length}</span>
                     &#8250;
                   </i>
                 </button>
-
                 <button
                   type="button"
                   className="li"
-                  onClick={() => onNavigate('deposit')}
+                  onClick={() => {
+                    setDepositInitialTab('bank');
+                    onNavigate('deposit');
+                  }}
                 >
-                  <Wallet size={22} />
+                  <Wallet size={20} />
                   <span>Deposit Funds (Bank &amp; Crypto)</span>
                   <i>&#8250;</i>
                 </button>
-
                 <button
                   type="button"
                   className="li"
                   onClick={() => onNavigate('kyc')}
                 >
-                  <ShieldCheck size={22} />
+                  <ShieldCheck size={20} />
                   <span>KYC Verification</span>
                   <i>
                     <span
@@ -1750,26 +2734,24 @@ export function MemberMobilePortal({
                     &#8250;
                   </i>
                 </button>
-
                 <button
                   type="button"
                   className="li"
                   onClick={() => onNavigate('pending-transactions')}
                 >
-                  <Clock size={22} />
+                  <Clock size={20} />
                   <span>Pending Transactions</span>
                   <i>
                     {pendingCount > 0 && <span className="cbm-badge warn">{pendingCount}</span>}
                     &#8250;
                   </i>
                 </button>
-
                 <button
                   type="button"
                   className="li"
                   onClick={() => onNavigate('notifications')}
                 >
-                  <Bell size={22} />
+                  <Bell size={20} />
                   <span>Notifications</span>
                   <i>
                     {unreadNotifications > 0 && (
@@ -1778,34 +2760,31 @@ export function MemberMobilePortal({
                     &#8250;
                   </i>
                 </button>
-
                 <button
                   type="button"
                   className="li"
                   onClick={() => onNavigate('support')}
                 >
-                  <HelpCircle size={22} />
+                  <HelpCircle size={20} />
                   <span>Help Centre</span>
                   <i>&#8250;</i>
                 </button>
-
                 <button
                   type="button"
                   className="li"
                   onClick={() => setProfileSubView('preferences')}
                 >
-                  <Settings size={22} />
+                  <Settings size={20} />
                   <span>Settings &amp; Language</span>
                   <i>&#8250;</i>
                 </button>
-
                 <button
                   type="button"
                   className="li"
                   onClick={onLogout}
                   style={{ color: 'var(--red)' }}
                 >
-                  <LogOut size={22} style={{ color: 'var(--red)' }} />
+                  <LogOut size={20} style={{ color: 'var(--red)' }} />
                   <span>Sign Out</span>
                   <i>&#8250;</i>
                 </button>
@@ -1832,7 +2811,7 @@ export function MemberMobilePortal({
           {activePage === 'accounts' && (
             <MobileAccountsSubView
               accounts={orderedAccounts}
-              onBack={() => onNavigate('profile')}
+              onBack={() => onNavigate('dashboard')}
               onTransferFrom={(accountId) => {
                 onTransferFromAccount(accountId);
                 onNavigate('transfers');
@@ -1846,7 +2825,7 @@ export function MemberMobilePortal({
             <MobileKycSubView
               kyc={state.kyc}
               profile={state.profile}
-              onBack={() => onNavigate('profile')}
+              onBack={() => onNavigate('dashboard')}
               onUpdateKyc={onUpdateKyc}
             />
           )}
@@ -1864,81 +2843,269 @@ export function MemberMobilePortal({
             <MobileHelpCenterSubView
               profile={state.profile}
               tickets={state.tickets}
-              onBack={() => onNavigate('profile')}
+              onBack={() => onNavigate('dashboard')}
               onNavigate={onNavigate}
               onSubmitTicket={onSubmitTicket}
             />
           )}
         </main>
 
-        {/* Exact Fixed Bottom Navigation Bar (5 Tabs) */}
+        {/* FIXED FROSTED 5-TAB BOTTOM BAR (MATCHES SCREENSHOT 4) */}
         <nav className="cbm-nav" aria-label="Member Portal Navigation">
-          <button
-            type="button"
-            className={activePage === 'dashboard' ? 'on' : ''}
-            onClick={() => onNavigate('dashboard')}
-          >
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-              <rect x="3" y="3" width="7" height="7" rx="1" />
-              <rect x="14" y="3" width="7" height="7" rx="1" />
-              <rect x="14" y="14" width="7" height="7" rx="1" />
-              <rect x="3" y="14" width="7" height="7" rx="1" />
-            </svg>
-            Dashboard
-          </button>
+          <div className="cbm-nav-inner">
+            <button
+              type="button"
+              className={activePage === 'dashboard' ? 'on' : ''}
+              onClick={() => onNavigate('dashboard')}
+            >
+              <Home size={21} />
+              <span>Home</span>
+            </button>
 
-          <button
-            type="button"
-            className={isTransferArea ? 'on' : ''}
-            onClick={() => onNavigate('transfers')}
-          >
-            <svg width="22" height="20" viewBox="0 0 24 22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M7 17L17 7M9 7h8v8" />
-            </svg>
-            Transfer
-          </button>
+            <button
+              type="button"
+              className={isTxArea ? 'on' : ''}
+              onClick={() => onNavigate('transaction-history')}
+            >
+              <TrendingUp size={21} />
+              <span>Activity</span>
+            </button>
 
-          <button
-            type="button"
-            className={activePage === 'cards' ? 'on' : ''}
-            onClick={() => onNavigate('cards')}
-          >
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-              <rect x="2" y="5" width="20" height="14" rx="2" />
-              <path d="M2 10h20" />
-            </svg>
-            Cards
-          </button>
+            <button
+              type="button"
+              className={isTransferArea ? 'on' : ''}
+              onClick={() => onNavigate('transfers')}
+            >
+              <ArrowLeftRight size={21} />
+              <span>Transfers</span>
+            </button>
 
-          <button
-            type="button"
-            className={isTxArea ? 'on' : ''}
-            onClick={() => onNavigate('transaction-history')}
-          >
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-              <path d="m21 16-4 4-4-4M17 20V4M3 8l4-4 4 4M7 4v16" />
-            </svg>
-            Transactions
-          </button>
+            <button
+              type="button"
+              className={isDepositPage ? 'on' : ''}
+              onClick={() => {
+                setDepositInitialTab('crypto');
+                onNavigate('deposit');
+              }}
+            >
+              <span style={{ fontSize: 20, fontWeight: 800, lineHeight: '21px' }}>₿</span>
+              <span>Crypto</span>
+            </button>
 
-          <button
-            type="button"
-            className={isProfileArea ? 'on' : ''}
-            onClick={() => {
-              setProfileSubView('menu');
-              onNavigate('profile');
-            }}
-          >
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
-              <circle cx="12" cy="7" r="4" />
-            </svg>
-            Profile
-          </button>
+            <button
+              type="button"
+              className={activePage === 'cards' ? 'on' : ''}
+              onClick={() => onNavigate('cards')}
+            >
+              <CreditCard size={21} />
+              <span>Cards</span>
+            </button>
+          </div>
         </nav>
       </div>
 
-      {/* Transaction Receipt Modal */}
+      {/* ACCOUNT SWITCHER SHEET (opened by hero "Accounts" pill) */}
+      {showAccountsSheet && (
+        <div className="cbm-modal-backdrop" onClick={() => setShowAccountsSheet(false)}>
+          <div className="cbm-modal-card" onClick={(e) => e.stopPropagation()}>
+            <div className="cbm-modal-head">
+              <div>
+                <h3>My Accounts</h3>
+                <div style={{ fontSize: 12, color: 'var(--mute)' }}>
+                  Select primary display account
+                </div>
+              </div>
+              <button
+                type="button"
+                className="cbm-back-btn"
+                onClick={() => setShowAccountsSheet(false)}
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            {orderedAccounts.map((acc) => {
+              const isSelected = acc.id === primaryAccount?.id;
+              return (
+                <button
+                  key={acc.id}
+                  type="button"
+                  className="cbm-tx-row"
+                  onClick={() => {
+                    onSelectPrimaryAccount(acc.id);
+                    setShowAccountsSheet(false);
+                    onToast(`Switched to ${acc.name} account`);
+                  }}
+                >
+                  <div
+                    className="cbm-tx-av"
+                    style={{
+                      background: isSelected ? 'var(--pri)' : 'var(--pri-soft)',
+                      color: isSelected ? '#fff' : 'var(--pri)',
+                    }}
+                  >
+                    <Building size={18} />
+                  </div>
+                  <div style={{ minWidth: 0, flex: 1 }}>
+                    <div style={{ fontWeight: 600, fontSize: 14 }}>
+                      {acc.name} · {acc.type}
+                    </div>
+                    <div style={{ fontSize: 12, color: 'var(--mute)' }}>
+                      {acc.maskedNumber} · {acc.status}
+                    </div>
+                  </div>
+                  <div className="cbm-tnum" style={{ fontWeight: 700, fontSize: 14.5 }}>
+                    {formatCurrency(acc.balance)}
+                  </div>
+                </button>
+              );
+            })}
+
+            <div style={{ marginTop: 14 }}>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  setShowAccountsSheet(false);
+                  onNavigate('accounts');
+                }}
+              >
+                Manage or Open New Account
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ACCOUNT DETAILS MODAL (opened by hero "Details" button) */}
+      {showDetailsModal && (
+        <div className="cbm-modal-backdrop" onClick={() => setShowDetailsModal(false)}>
+          <div className="cbm-modal-card" onClick={(e) => e.stopPropagation()}>
+            <div className="cbm-modal-head">
+              <div>
+                <h3>Account Details</h3>
+                <div style={{ fontSize: 12, color: 'var(--mute)' }}>
+                  {primaryAccount?.name} · {VALTIER_BANK_NAME}
+                </div>
+              </div>
+              <button
+                type="button"
+                className="cbm-back-btn"
+                onClick={() => setShowDetailsModal(false)}
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            {liveBankDetails.map((row) => (
+              <div key={row.label} className="cbm-row-kv">
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontSize: 11.5, color: 'var(--mute)' }}>{row.label}</div>
+                  <div style={{ fontWeight: 600, wordBreak: 'break-word' }}>{row.value}</div>
+                </div>
+                <button
+                  type="button"
+                  className="cbm-copy-btn"
+                  onClick={() => handleCopyDetail(row.label, row.value)}
+                >
+                  {copiedField === row.label ? <Check size={12} /> : <Copy size={12} />}
+                  {copiedField === row.label ? 'Copied' : 'Copy'}
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* MORE ACTIONS SHEET (opened by hero "More" button) */}
+      {showMoreSheet && (
+        <div className="cbm-modal-backdrop" onClick={() => setShowMoreSheet(false)}>
+          <div className="cbm-modal-card" onClick={(e) => e.stopPropagation()}>
+            <div className="cbm-modal-head">
+              <h3>More Services</h3>
+              <button
+                type="button"
+                className="cbm-back-btn"
+                onClick={() => setShowMoreSheet(false)}
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            {[
+              {
+                icon: <Building size={18} />,
+                label: 'Wire Transfer',
+                sub: 'Send domestic & SWIFT wires',
+                run: () => onNavigate('wire-transfer'),
+              },
+              {
+                icon: <ArrowUpRight size={18} />,
+                label: 'Withdraw Funds',
+                sub: 'Payout to external bank or wallet',
+                run: () => {
+                  setTransferSubTab('withdraw');
+                  onNavigate('transfers');
+                },
+              },
+              {
+                icon: <FileText size={18} />,
+                label: 'Pay Bills & Requests',
+                sub: 'Settle utility bills or request money',
+                run: () => {
+                  setTransferSubTab('bills');
+                  onNavigate('transfers');
+                },
+              },
+              {
+                icon: <CreditCard size={18} />,
+                label: 'Virtual Cards',
+                sub: 'View card numbers, limits & block',
+                run: () => onNavigate('cards'),
+              },
+              {
+                icon: <ShieldCheck size={18} />,
+                label: 'KYC Verification',
+                sub: `Status: ${state.kyc.status}`,
+                run: () => onNavigate('kyc'),
+              },
+              {
+                icon: <Download size={18} />,
+                label: 'Account Statements',
+                sub: 'View & print combined summary',
+                run: () => setShowStatementModal(true),
+              },
+              {
+                icon: <HelpCircle size={18} />,
+                label: 'Help Centre',
+                sub: 'FAQs & 24/7 support tickets',
+                run: () => onNavigate('support'),
+              },
+            ].map((item) => (
+              <button
+                key={item.label}
+                type="button"
+                className="cbm-profile-drop-item"
+                onClick={() => {
+                  setShowMoreSheet(false);
+                  item.run();
+                }}
+              >
+                {item.icon}
+                <div>
+                  <div style={{ fontWeight: 600 }}>{item.label}</div>
+                  <div style={{ fontSize: 11.5, color: 'var(--mute)' }}>{item.sub}</div>
+                </div>
+                <span className="cbm-right">
+                  <ChevronRight size={15} />
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* TRANSACTION RECEIPT MODAL */}
       {receiptTx && (
         <div className="cbm-modal-backdrop" onClick={() => setReceiptTx(null)}>
           <div className="cbm-modal-card" onClick={(e) => e.stopPropagation()}>
@@ -1965,7 +3132,7 @@ export function MemberMobilePortal({
             <div className="cbm-row-kv">
               <span style={{ color: 'var(--mute)' }}>Amount</span>
               <span
-                className={receiptTx.amount >= 0 ? 'g' : 'r'}
+                className={`cbm-tnum ${receiptTx.amount >= 0 ? 'g' : 'r'}`}
                 style={{ fontWeight: 700 }}
               >
                 {receiptTx.amount >= 0 ? '+' : '-'}
@@ -2005,7 +3172,7 @@ export function MemberMobilePortal({
                   marginTop: 10,
                   padding: 10,
                   borderRadius: 12,
-                  background: 'rgba(224,82,79,.12)',
+                  background: 'rgba(229,72,77,.12)',
                   color: 'var(--red)',
                   fontSize: 12,
                 }}
@@ -2027,7 +3194,7 @@ export function MemberMobilePortal({
         </div>
       )}
 
-      {/* Apply for New Virtual Card Modal */}
+      {/* APPLY FOR VIRTUAL CARD MODAL */}
       {showApplyCardModal && (
         <div className="cbm-modal-backdrop" onClick={() => setShowApplyCardModal(false)}>
           <div className="cbm-modal-card" onClick={(e) => e.stopPropagation()}>
@@ -2089,7 +3256,7 @@ export function MemberMobilePortal({
         </div>
       )}
 
-      {/* Card Full Details Modal */}
+      {/* CARD FULL DETAILS MODAL */}
       {showCardDetailsModal && activeCard && (
         <div className="cbm-modal-backdrop" onClick={() => setShowCardDetailsModal(false)}>
           <div className="cbm-modal-card" onClick={(e) => e.stopPropagation()}>
@@ -2151,7 +3318,7 @@ export function MemberMobilePortal({
         </div>
       )}
 
-      {/* Account Statement Modal */}
+      {/* ACCOUNT STATEMENT SUMMARY MODAL */}
       {showStatementModal && (
         <div className="cbm-modal-backdrop" onClick={() => setShowStatementModal(false)}>
           <div className="cbm-modal-card" onClick={(e) => e.stopPropagation()}>
@@ -2159,7 +3326,7 @@ export function MemberMobilePortal({
               <div>
                 <h3>Account Statement Summary</h3>
                 <div style={{ fontSize: 11.5, color: 'var(--mute)' }}>
-                  Valtier Financial Group · Client {state.profile.clientNumber}
+                  {VALTIER_BANK_NAME} · Client {state.profile.clientNumber}
                 </div>
               </div>
               <button
@@ -2176,14 +3343,14 @@ export function MemberMobilePortal({
                   <div style={{ fontWeight: 600 }}>{acc.name} Account</div>
                   <div style={{ fontSize: 11.5, color: 'var(--mute)' }}>{acc.maskedNumber}</div>
                 </div>
-                <div style={{ fontWeight: 700 }}>{formatCurrency(acc.balance)}</div>
+                <div className="cbm-tnum" style={{ fontWeight: 700 }}>
+                  {formatCurrency(acc.balance)}
+                </div>
               </div>
             ))}
             <div className="cbm-row-kv" style={{ fontWeight: 700, fontSize: 15 }}>
               <span>Combined Balance</span>
-              <span>
-                {formatCurrency(orderedAccounts.reduce((sum, a) => sum + a.balance, 0))}
-              </span>
+              <span className="cbm-tnum">{formatCurrency(combinedBalance)}</span>
             </div>
             <div style={{ marginTop: 14, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
               <button type="button" className="btn-sec" onClick={() => window.print()}>
