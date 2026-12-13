@@ -13,12 +13,15 @@ import { PersonalBankingPage } from './pages/PersonalBankingPage';
 import { SignupPage, SignupPayload } from './pages/SignupPage';
 import { AdminPanel } from './admin/AdminPanel';
 import {
+  KycDocumentSide,
   MemberRole,
   bootstrapFirstAdminWithSupabase,
   checkHasAdminAccount,
   loadAdminAuditLogs,
   loadPlatformFromSupabase,
   logAdminActionToSupabase,
+  removeKycDocumentFromSupabase,
+  removeProfileAvatarFromSupabase,
   resetPasswordWithSupabase,
   signInAdminWithSupabase,
   signInWithSupabase,
@@ -27,6 +30,8 @@ import {
   subscribeToBankingChanges,
   syncPlatformChangesToSupabase,
   updateMemberPasswordWithSupabase,
+  uploadKycDocumentToSupabase,
+  uploadProfileAvatarToSupabase,
 } from './lib/bankingService';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
 import { BankingPortal } from './portal/BankingPortal';
@@ -99,16 +104,17 @@ export default function App() {
     platformState.members.find((m) => m.id === platformState.activeMemberId) ??
     platformState.members[0];
 
-  const refreshFromSupabase = useCallback(async (preserveAdmin = false) => {
+  const refreshFromSupabase = useCallback(async (preserveAdmin = false, resetActiveToOwn = false) => {
     if (!isSupabaseConfigured) return;
     const seq = ++refreshSeqRef.current;
     const loaded = await loadPlatformFromSupabase(
-      activeIdRef.current,
+      resetActiveToOwn ? undefined : activeIdRef.current,
       preserveAdmin || adminVerifiedRef.current
     );
     // Ignore stale out-of-order responses
     if (seq !== refreshSeqRef.current) return;
     if (loaded) {
+      activeIdRef.current = loaded.platform.activeMemberId;
       const effectiveRole: MemberRole =
         loaded.role === 'admin' || preserveAdmin || adminVerifiedRef.current
           ? 'admin'
@@ -357,8 +363,8 @@ export default function App() {
       if (isSupabaseConfigured) {
         const { error } = await signInWithSupabase(email, password);
         if (error) return error;
+        await refreshFromSupabase(false, true);
         setHasSupabaseSession(true);
-        await refreshFromSupabase();
         navigateTo('dashboard');
         setNotice('Signed in to Valtier Digital Banking.');
         return null;
@@ -422,8 +428,8 @@ export default function App() {
           );
           return null;
         }
+        await refreshFromSupabase(false, true);
         setHasSupabaseSession(true);
-        await refreshFromSupabase();
         navigateTo('dashboard');
         setNotice(`Welcome, ${fullName}! Your Valtier account is active.`);
         return null;
@@ -534,6 +540,124 @@ export default function App() {
       return error;
     },
     []
+  );
+
+  const handleUploadAvatar = useCallback(
+    async (file: File): Promise<{ url: string | null; error: string | null }> => {
+      const targetMemberId = activeMember.id;
+      const prevUrl = activeMember.profile.avatarUrl;
+      const res = await uploadProfileAvatarToSupabase(file, targetMemberId, prevUrl);
+      if (res.error || !res.url) {
+        return res;
+      }
+      const nextUrl = res.url;
+      setPlatformState((prev) => {
+        const next: PlatformState = {
+          ...prev,
+          members: prev.members.map((m) =>
+            m.id === targetMemberId
+              ? { ...m, profile: { ...m.profile, avatarUrl: nextUrl } }
+              : m
+          ),
+        };
+        savePlatformState(next);
+        return next;
+      });
+      setNotice('Profile photo updated.');
+      return { url: nextUrl, error: null };
+    },
+    [activeMember.id, activeMember.profile.avatarUrl]
+  );
+
+  const handleRemoveAvatar = useCallback(async (): Promise<string | null> => {
+    const targetMemberId = activeMember.id;
+    const prevUrl = activeMember.profile.avatarUrl;
+    const { error } = await removeProfileAvatarFromSupabase(targetMemberId, prevUrl);
+    if (error) return error;
+    setPlatformState((prev) => {
+      const next: PlatformState = {
+        ...prev,
+        members: prev.members.map((m) =>
+          m.id === targetMemberId
+            ? { ...m, profile: { ...m.profile, avatarUrl: '' } }
+            : m
+        ),
+      };
+      savePlatformState(next);
+      return next;
+    });
+    setNotice('Profile photo removed.');
+    return null;
+  }, [activeMember.id, activeMember.profile.avatarUrl]);
+
+  const handleUploadKycDocument = useCallback(
+    async (
+      side: KycDocumentSide,
+      file: File
+    ): Promise<{ path: string | null; previewUrl: string | null; error: string | null }> => {
+      const targetMemberId = activeMember.id;
+      const previousPath =
+        side === 'front' ? activeMember.kyc.frontFileName : activeMember.kyc.backFileName;
+      const result = await uploadKycDocumentToSupabase(file, targetMemberId, side, previousPath);
+      if (result.error || !result.path) {
+        return result;
+      }
+      const nextPath = result.path;
+      setPlatformState((prev) => {
+        const next: PlatformState = {
+          ...prev,
+          members: prev.members.map((m) =>
+            m.id === targetMemberId
+              ? {
+                  ...m,
+                  kyc: {
+                    ...m.kyc,
+                    ...(side === 'front'
+                      ? { frontFileName: nextPath }
+                      : { backFileName: nextPath }),
+                  },
+                }
+              : m
+          ),
+        };
+        savePlatformState(next);
+        return next;
+      });
+      setNotice(`KYC ${side === 'front' ? 'front' : 'back'} document uploaded securely.`);
+      return result;
+    },
+    [activeMember.id, activeMember.kyc.frontFileName, activeMember.kyc.backFileName]
+  );
+
+  const handleRemoveKycDocument = useCallback(
+    async (side: KycDocumentSide): Promise<string | null> => {
+      const targetMemberId = activeMember.id;
+      const previousPath =
+        side === 'front' ? activeMember.kyc.frontFileName : activeMember.kyc.backFileName;
+      const { error } = await removeKycDocumentFromSupabase(targetMemberId, side, previousPath);
+      if (error) return error;
+      setPlatformState((prev) => {
+        const next: PlatformState = {
+          ...prev,
+          members: prev.members.map((m) =>
+            m.id === targetMemberId
+              ? {
+                  ...m,
+                  kyc: {
+                    ...m.kyc,
+                    ...(side === 'front' ? { frontFileName: '' } : { backFileName: '' }),
+                  },
+                }
+              : m
+          ),
+        };
+        savePlatformState(next);
+        return next;
+      });
+      setNotice(`KYC ${side === 'front' ? 'front' : 'back'} document removed.`);
+      return null;
+    },
+    [activeMember.id, activeMember.kyc.frontFileName, activeMember.kyc.backFileName]
   );
 
   const handlePublicContactSubmit = useCallback(
@@ -797,6 +921,7 @@ export default function App() {
         )
       ) : showPortal ? (
         <BankingPortal
+          key={activeMember.id}
           activePage={page}
           state={activeMember}
           cryptoAddresses={platformState.cryptoAddresses}
@@ -809,6 +934,10 @@ export default function App() {
           onLogout={handleLogout}
           onToast={setNotice}
           onUpdatePassword={handleUpdatePassword}
+          onUploadAvatar={handleUploadAvatar}
+          onRemoveAvatar={handleRemoveAvatar}
+          onUploadKycDocument={handleUploadKycDocument}
+          onRemoveKycDocument={handleRemoveKycDocument}
         />
       ) : showAuth ? (
         page === 'login' ? (

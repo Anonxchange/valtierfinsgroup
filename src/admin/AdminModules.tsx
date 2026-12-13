@@ -32,8 +32,12 @@ import {
   TransactionType,
   VirtualCard,
   formatCurrency,
+  formatKycDocumentLabel,
+  isSafeDocumentUrl,
+  isStoredKycObjectPath,
   toDateTimeLocalValue,
 } from '../types/banking';
+import { createKycDocumentSignedUrl } from '../lib/bankingService';
 
 export interface BalanceAdjustRequest {
   memberId: string;
@@ -1721,6 +1725,34 @@ export function AdminKycTab({
   const [kycSsn, setKycSsn] = useState('');
   const [kycFront, setKycFront] = useState('');
   const [kycBack, setKycBack] = useState('');
+  const [previewDoc, setPreviewDoc] = useState<{
+    memberName: string;
+    label: string;
+    url: string;
+    isPdf: boolean;
+  } | null>(null);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+  const [loadingDocKey, setLoadingDocKey] = useState<string | null>(null);
+
+  const canPreviewDoc = (val: string) =>
+    isStoredKycObjectPath(val) || /^data:(image\/(jpeg|png|webp)|application\/pdf);base64,/i.test(val);
+
+  const handleOpenKycDoc = async (memberName: string, label: string, storedValue: string, key: string) => {
+    setPreviewError(null);
+    setLoadingDocKey(key);
+    try {
+      const res = await createKycDocumentSignedUrl(storedValue, 120);
+      if (res.error || !res.url || !isSafeDocumentUrl(res.url)) {
+        setPreviewError(res.error || 'Unable to load KYC document.');
+        return;
+      }
+      setPreviewDoc({ memberName, label, url: res.url, isPdf: res.isPdf });
+    } catch (err) {
+      setPreviewError(err instanceof Error ? err.message : 'Unable to load KYC document.');
+    } finally {
+      setLoadingDocKey(null);
+    }
+  };
 
   const filtered = members.filter(
     (m) => statusFilter === 'ALL' || m.kyc.status === statusFilter
@@ -1769,6 +1801,12 @@ export function AdminKycTab({
         </div>
       </div>
 
+      {previewError && (
+        <div className="text-xs text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900 rounded-md px-3 py-2">
+          {previewError}
+        </div>
+      )}
+
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {filtered.map((m) => (
           <div
@@ -1806,11 +1844,51 @@ export function AdminKycTab({
               </div>
               <div className="p-3 rounded-md bg-muted/40">
                 <p className="text-muted-foreground">ID Front Document</p>
-                <p className="font-medium mt-0.5 truncate">{m.kyc.frontFileName || 'None'}</p>
+                <p className="font-medium mt-0.5 truncate">
+                  {formatKycDocumentLabel(m.kyc.frontFileName) || 'None'}
+                </p>
+                {canPreviewDoc(m.kyc.frontFileName) && (
+                  <button
+                    type="button"
+                    disabled={loadingDocKey === `${m.id}-front`}
+                    onClick={() =>
+                      handleOpenKycDoc(
+                        m.profile.fullName,
+                        'ID Front Document',
+                        m.kyc.frontFileName,
+                        `${m.id}-front`
+                      )
+                    }
+                    className="mt-1.5 inline-flex items-center gap-1 text-blue-600 dark:text-blue-400 hover:underline font-medium"
+                  >
+                    <Eye className="h-3.5 w-3.5" />
+                    {loadingDocKey === `${m.id}-front` ? 'Loading...' : 'View Document'}
+                  </button>
+                )}
               </div>
               <div className="p-3 rounded-md bg-muted/40">
                 <p className="text-muted-foreground">ID Back Document</p>
-                <p className="font-medium mt-0.5 truncate">{m.kyc.backFileName || 'None'}</p>
+                <p className="font-medium mt-0.5 truncate">
+                  {formatKycDocumentLabel(m.kyc.backFileName) || 'None'}
+                </p>
+                {canPreviewDoc(m.kyc.backFileName) && (
+                  <button
+                    type="button"
+                    disabled={loadingDocKey === `${m.id}-back`}
+                    onClick={() =>
+                      handleOpenKycDoc(
+                        m.profile.fullName,
+                        'ID Back Document',
+                        m.kyc.backFileName,
+                        `${m.id}-back`
+                      )
+                    }
+                    className="mt-1.5 inline-flex items-center gap-1 text-blue-600 dark:text-blue-400 hover:underline font-medium"
+                  >
+                    <Eye className="h-3.5 w-3.5" />
+                    {loadingDocKey === `${m.id}-back` ? 'Loading...' : 'View Document'}
+                  </button>
+                )}
               </div>
             </div>
 
@@ -1934,6 +2012,55 @@ export function AdminKycTab({
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {previewDoc && isSafeDocumentUrl(previewDoc.url) && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
+          onClick={() => setPreviewDoc(null)}
+        >
+          <div
+            className="w-full max-w-2xl rounded-lg border bg-card text-card-foreground p-6 shadow-xl space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-lg font-semibold">
+                  {previewDoc.label} — {previewDoc.memberName}
+                </h3>
+                <p className="text-xs text-muted-foreground">
+                  Private signed link expires automatically in 2 minutes.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreviewDoc(null)}
+                className="p-2 rounded-md hover:bg-muted"
+                aria-label="Close document preview"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            {previewDoc.isPdf ? (
+              <div className="rounded-lg border border-border bg-muted/30 p-6 text-center space-y-3">
+                <p className="text-sm font-medium">PDF identity document ready for review.</p>
+                <a
+                  href={previewDoc.url}
+                  download={`${previewDoc.memberName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${previewDoc.label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.pdf`}
+                  className="inline-flex items-center justify-center rounded-md bg-blue-600 hover:bg-blue-700 text-white h-10 px-4 text-sm font-medium"
+                >
+                  Download PDF Document
+                </a>
+              </div>
+            ) : (
+              <img
+                src={previewDoc.url}
+                alt={`${previewDoc.memberName} ${previewDoc.label}`}
+                className="w-full max-h-[68vh] object-contain rounded-lg border border-border bg-muted/20"
+              />
+            )}
           </div>
         </div>
       )}

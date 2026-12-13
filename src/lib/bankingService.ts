@@ -16,6 +16,7 @@ import {
   VirtualCard,
   deriveDeterministicAccountNumber,
   formatIbanFromAccount,
+  isStoredKycObjectPath,
 } from '../types/banking';
 import { isSupabaseConfigured, supabase } from './supabase';
 
@@ -48,6 +49,7 @@ interface ProfileRow {
   kyc_ssn: string;
   kyc_front_file: string;
   kyc_back_file: string;
+  avatar_url?: string | null;
   created_at: string;
 }
 
@@ -745,6 +747,7 @@ export async function loadPlatformFromSupabase(
         dateOfBirth: '',
         clientNumber: `C-${session.user.id.slice(0, 6).toUpperCase()}`,
         transferPin: '1234',
+        avatarUrl: typeof meta.avatar_url === 'string' ? meta.avatar_url : '',
       },
       accounts: [
         {
@@ -905,6 +908,13 @@ export async function loadPlatformFromSupabase(
         dateOfBirth: p.date_of_birth,
         clientNumber: p.client_number,
         transferPin: p.transfer_pin,
+        avatarUrl:
+          (typeof p.avatar_url === 'string' && p.avatar_url.trim()) ||
+          (p.id === ownProfile.id &&
+          typeof (session.user.user_metadata as Record<string, unknown> | undefined)?.avatar_url ===
+            'string'
+            ? String((session.user.user_metadata as Record<string, unknown>).avatar_url)
+            : ''),
       },
       accounts: memberAccounts,
       transactions: memberTransactions,
@@ -1189,5 +1199,480 @@ export function subscribeToBankingChanges(onChange: () => void): () => void {
 
   return () => {
     void client.removeChannel(channel);
+  };
+}
+
+/* -------------------------------------------------------------------------- */
+/* SUPABASE STORAGE — MEMBER PROFILE AVATAR UPLOAD & REMOVAL                  */
+/* -------------------------------------------------------------------------- */
+
+export const AVATAR_BUCKET =
+  (import.meta.env.VITE_SUPABASE_AVATAR_BUCKET as string | undefined)?.trim() || 'avatars';
+
+const ALLOWED_AVATAR_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+const MAX_AVATAR_BYTES = 5 * 1024 * 1024; // 5 MB
+
+function extractOwnedStoragePath(publicUrl: string | undefined, authUserId: string): string | null {
+  if (!publicUrl) return null;
+  try {
+    const parsed = new URL(publicUrl);
+    const marker = `/storage/v1/object/public/${AVATAR_BUCKET}/`;
+    const idx = parsed.pathname.indexOf(marker);
+    if (idx === -1) return null;
+    const rawPath = decodeURIComponent(parsed.pathname.slice(idx + marker.length));
+    // Strictly confine deletion to the authenticated user's own folder
+    if (!rawPath.startsWith(`${authUserId}/`) || rawPath.includes('..')) {
+      return null;
+    }
+    return rawPath;
+  } catch {
+    return null;
+  }
+}
+
+async function normalizeAvatarImage(
+  file: File
+): Promise<{ blob: Blob; contentType: string; ext: string; dataUrl: string }> {
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('Could not decode image file.'));
+      el.src = objectUrl;
+    });
+
+    const maxDim = 512;
+    const scale = Math.min(1, maxDim / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+    const width = Math.max(1, Math.round((img.naturalWidth || maxDim) * scale));
+    const height = Math.max(1, Math.round((img.naturalHeight || maxDim) * scale));
+
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      throw new Error('Image processing is unavailable in this browser.');
+    }
+    ctx.drawImage(img, 0, 0, width, height);
+
+    const outputType = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
+    const ext = outputType === 'image/png' ? 'png' : 'jpg';
+    const blob = await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob(
+        (b) => (b ? resolve(b) : reject(new Error('Failed to process image.'))),
+        outputType,
+        0.88
+      );
+    });
+    const dataUrl = canvas.toDataURL(outputType, 0.88);
+    return { blob, contentType: outputType, ext, dataUrl };
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
+export async function uploadProfileAvatarToSupabase(
+  file: File,
+  memberId: string,
+  previousAvatarUrl?: string
+): Promise<{ url: string | null; error: string | null }> {
+  if (!ALLOWED_AVATAR_MIME_TYPES.has(file.type)) {
+    return { url: null, error: 'Please select a JPG, PNG, or WebP image.' };
+  }
+  if (file.size > MAX_AVATAR_BYTES) {
+    return { url: null, error: 'Profile photo must be 5 MB or smaller.' };
+  }
+
+  let processed: { blob: Blob; contentType: string; ext: string; dataUrl: string };
+  try {
+    processed = await normalizeAvatarImage(file);
+  } catch (err) {
+    return {
+      url: null,
+      error: err instanceof Error ? err.message : 'Unable to read the selected image.',
+    };
+  }
+
+  // Local/preview fallback when Supabase env vars are not configured
+  if (!supabase || !isSupabaseConfigured) {
+    return { url: processed.dataUrl, error: null };
+  }
+
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+  if (!session?.user) {
+    return { url: null, error: 'Please sign in again to upload your profile photo.' };
+  }
+
+  const authUserId = session.user.id;
+  const objectPath = `${authUserId}/avatar-${Date.now()}.${processed.ext}`;
+
+  const { error: uploadError } = await supabase.storage
+    .from(AVATAR_BUCKET)
+    .upload(objectPath, processed.blob, {
+      contentType: processed.contentType,
+      cacheControl: '3600',
+      upsert: true,
+    });
+
+  if (uploadError) {
+    const msg = uploadError.message || 'Failed to upload image.';
+    if (/bucket not found/i.test(msg)) {
+      return {
+        url: null,
+        error: `Supabase Storage bucket "${AVATAR_BUCKET}" was not found. Run supabase/schema.sql in your Supabase SQL Editor to create it.`,
+      };
+    }
+    if (/row-level security|permission|not authorized/i.test(msg)) {
+      return {
+        url: null,
+        error: `Storage upload policy blocked the upload. Run the Storage policy section of supabase/schema.sql in Supabase SQL Editor.`,
+      };
+    }
+    return { url: null, error: msg };
+  }
+
+  const { data: pubData } = supabase.storage.from(AVATAR_BUCKET).getPublicUrl(objectPath);
+  const publicUrl = pubData.publicUrl;
+
+  // Clean up previous avatar inside this user's own folder (best-effort)
+  const previousPath = extractOwnedStoragePath(previousAvatarUrl, authUserId);
+  if (previousPath && previousPath !== objectPath) {
+    void supabase.storage.from(AVATAR_BUCKET).remove([previousPath]);
+  }
+
+  // Persist URL to both Auth user metadata and profiles.avatar_url
+  await supabase.auth.updateUser({ data: { avatar_url: publicUrl } });
+  const { error: profErr } = await supabase
+    .from('profiles')
+    .update({ avatar_url: publicUrl })
+    .eq('id', memberId);
+
+  if (profErr && !/avatar_url|42703/i.test(profErr.message || '')) {
+    return { url: publicUrl, error: null };
+  }
+
+  return { url: publicUrl, error: null };
+}
+
+export async function removeProfileAvatarFromSupabase(
+  memberId: string,
+  previousAvatarUrl?: string
+): Promise<{ error: string | null }> {
+  if (!supabase || !isSupabaseConfigured) {
+    return { error: null };
+  }
+
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+  if (!session?.user) {
+    return { error: 'Please sign in again to update your profile photo.' };
+  }
+
+  const previousPath = extractOwnedStoragePath(previousAvatarUrl, session.user.id);
+  if (previousPath) {
+    await supabase.storage.from(AVATAR_BUCKET).remove([previousPath]);
+  }
+
+  await supabase.auth.updateUser({ data: { avatar_url: '' } });
+  await supabase.from('profiles').update({ avatar_url: '' }).eq('id', memberId);
+
+  return { error: null };
+}
+
+/* -------------------------------------------------------------------------- */
+/* SUPABASE STORAGE — PRIVATE KYC IDENTITY DOCUMENT UPLOAD & SIGNED ACCESS    */
+/* -------------------------------------------------------------------------- */
+
+export const KYC_BUCKET =
+  (import.meta.env.VITE_SUPABASE_KYC_BUCKET as string | undefined)?.trim() || 'kyc-documents';
+
+export type KycDocumentSide = 'front' | 'back';
+
+const ALLOWED_KYC_MIME_TYPES = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'application/pdf',
+]);
+const MAX_KYC_BYTES = 10 * 1024 * 1024; // 10 MB
+
+function fileToDataUrl(file: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result ?? ''));
+    reader.onerror = () => reject(new Error('Unable to read file contents.'));
+    reader.readAsDataURL(file);
+  });
+}
+
+async function normalizeKycDocument(
+  file: File
+): Promise<{ blob: Blob; contentType: string; ext: string; previewDataUrl: string }> {
+  if (file.type === 'application/pdf') {
+    const headerBuf = await file.slice(0, 5).arrayBuffer();
+    const headerBytes = new Uint8Array(headerBuf);
+    // Verify %PDF- magic bytes
+    if (
+      headerBytes.length < 5 ||
+      headerBytes[0] !== 0x25 ||
+      headerBytes[1] !== 0x50 ||
+      headerBytes[2] !== 0x44 ||
+      headerBytes[3] !== 0x46 ||
+      headerBytes[4] !== 0x2d
+    ) {
+      throw new Error('The selected PDF file appears invalid or corrupted.');
+    }
+    const previewDataUrl = await fileToDataUrl(file);
+    return {
+      blob: file,
+      contentType: 'application/pdf',
+      ext: 'pdf',
+      previewDataUrl,
+    };
+  }
+
+  // Re-encode raster KYC image through canvas (max 1600px) to confirm valid pixels and strip EXIF/GPS
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('Could not decode image file.'));
+      el.src = objectUrl;
+    });
+
+    const maxDim = 1600;
+    const scale = Math.min(1, maxDim / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+    const width = Math.max(1, Math.round((img.naturalWidth || maxDim) * scale));
+    const height = Math.max(1, Math.round((img.naturalHeight || maxDim) * scale));
+
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      throw new Error('Image processing is unavailable in this browser.');
+    }
+    ctx.drawImage(img, 0, 0, width, height);
+
+    const outputType = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
+    const ext = outputType === 'image/png' ? 'png' : 'jpg';
+    const blob = await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob(
+        (b) => (b ? resolve(b) : reject(new Error('Failed to process KYC image.'))),
+        outputType,
+        0.92
+      );
+    });
+    const previewDataUrl = canvas.toDataURL(outputType, 0.9);
+    return { blob, contentType: outputType, ext, previewDataUrl };
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
+export async function uploadKycDocumentToSupabase(
+  file: File,
+  memberId: string,
+  side: KycDocumentSide,
+  previousPath?: string
+): Promise<{ path: string | null; previewUrl: string | null; error: string | null }> {
+  if (!ALLOWED_KYC_MIME_TYPES.has(file.type)) {
+    return {
+      path: null,
+      previewUrl: null,
+      error: 'Please upload a JPG, PNG, WebP image, or PDF document.',
+    };
+  }
+  if (file.size > MAX_KYC_BYTES) {
+    return {
+      path: null,
+      previewUrl: null,
+      error: 'KYC document must be 10 MB or smaller.',
+    };
+  }
+
+  let prepared: { blob: Blob; contentType: string; ext: string; previewDataUrl: string };
+  try {
+    prepared = await normalizeKycDocument(file);
+  } catch (err) {
+    return {
+      path: null,
+      previewUrl: null,
+      error: err instanceof Error ? err.message : 'Unable to read the selected document.',
+    };
+  }
+
+  // Local preview fallback when Supabase env vars are not configured
+  if (!supabase || !isSupabaseConfigured) {
+    return {
+      path: prepared.previewDataUrl,
+      previewUrl: prepared.previewDataUrl,
+      error: null,
+    };
+  }
+
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+  if (!session?.user) {
+    return {
+      path: null,
+      previewUrl: null,
+      error: 'Please sign in again to upload KYC verification documents.',
+    };
+  }
+
+  const authUserId = session.user.id;
+  const safeSide: KycDocumentSide = side === 'back' ? 'back' : 'front';
+  const objectPath = `${authUserId}/kyc-${safeSide}-${Date.now()}.${prepared.ext}`;
+
+  const { error: uploadError } = await supabase.storage
+    .from(KYC_BUCKET)
+    .upload(objectPath, prepared.blob, {
+      contentType: prepared.contentType,
+      cacheControl: '3600',
+      upsert: true,
+    });
+
+  if (uploadError) {
+    const msg = uploadError.message || 'Failed to upload KYC document.';
+    if (/bucket not found/i.test(msg)) {
+      return {
+        path: null,
+        previewUrl: null,
+        error: `Supabase Storage bucket "${KYC_BUCKET}" was not found. Run supabase/schema.sql in your Supabase SQL Editor to create it.`,
+      };
+    }
+    if (/row-level security|permission|not authorized/i.test(msg)) {
+      return {
+        path: null,
+        previewUrl: null,
+        error: `Storage upload policy blocked the KYC upload. Run the KYC bucket policy section of supabase/schema.sql in Supabase SQL Editor.`,
+      };
+    }
+    return { path: null, previewUrl: null, error: msg };
+  }
+
+  // Remove previous owned KYC document for this side (best-effort)
+  if (
+    previousPath &&
+    isStoredKycObjectPath(previousPath) &&
+    previousPath.startsWith(`${authUserId}/`) &&
+    previousPath !== objectPath
+  ) {
+    void supabase.storage.from(KYC_BUCKET).remove([previousPath]);
+  }
+
+  const column = safeSide === 'front' ? 'kyc_front_file' : 'kyc_back_file';
+  await supabase
+    .from('profiles')
+    .update({ [column]: objectPath })
+    .eq('id', memberId);
+
+  const { data: signedData } = await supabase.storage
+    .from(KYC_BUCKET)
+    .createSignedUrl(objectPath, 300);
+
+  return {
+    path: objectPath,
+    previewUrl: signedData?.signedUrl ?? prepared.previewDataUrl,
+    error: null,
+  };
+}
+
+export async function removeKycDocumentFromSupabase(
+  memberId: string,
+  side: KycDocumentSide,
+  previousPath?: string
+): Promise<{ error: string | null }> {
+  if (!supabase || !isSupabaseConfigured) {
+    return { error: null };
+  }
+
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+  if (!session?.user) {
+    return { error: 'Please sign in again to manage KYC documents.' };
+  }
+
+  const safeSide: KycDocumentSide = side === 'back' ? 'back' : 'front';
+  if (previousPath && isStoredKycObjectPath(previousPath) && previousPath.startsWith(`${session.user.id}/`)) {
+    await supabase.storage.from(KYC_BUCKET).remove([previousPath]);
+  }
+
+  const column = safeSide === 'front' ? 'kyc_front_file' : 'kyc_back_file';
+  await supabase
+    .from('profiles')
+    .update({ [column]: '' })
+    .eq('id', memberId);
+
+  return { error: null };
+}
+
+export async function createKycDocumentSignedUrl(
+  storedValue: string,
+  expiresInSeconds = 120
+): Promise<{ url: string | null; isPdf: boolean; error: string | null }> {
+  const trimmed = (storedValue || '').trim();
+  if (!trimmed) {
+    return { url: null, isPdf: false, error: 'No KYC document has been uploaded.' };
+  }
+
+  if (/^data:application\/pdf;base64,[A-Za-z0-9+/=]+$/i.test(trimmed)) {
+    return { url: trimmed, isPdf: true, error: null };
+  }
+  if (/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/i.test(trimmed)) {
+    return { url: trimmed, isPdf: false, error: null };
+  }
+
+  if (!isStoredKycObjectPath(trimmed)) {
+    return {
+      url: null,
+      isPdf: /\.pdf$/i.test(trimmed),
+      error: 'This document reference is a legacy placeholder and has not been uploaded to storage yet.',
+    };
+  }
+
+  if (!supabase || !isSupabaseConfigured) {
+    return {
+      url: null,
+      isPdf: /\.pdf$/i.test(trimmed),
+      error: 'Supabase Storage is not configured in this environment.',
+    };
+  }
+
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+  if (!session?.user) {
+    return {
+      url: null,
+      isPdf: /\.pdf$/i.test(trimmed),
+      error: 'Please sign in to view private KYC documents.',
+    };
+  }
+
+  const { data, error } = await supabase.storage
+    .from(KYC_BUCKET)
+    .createSignedUrl(trimmed, Math.min(Math.max(30, expiresInSeconds), 600));
+
+  if (error || !data?.signedUrl) {
+    return {
+      url: null,
+      isPdf: /\.pdf$/i.test(trimmed),
+      error: error?.message || 'Unable to generate secure document link.',
+    };
+  }
+
+  return {
+    url: data.signedUrl,
+    isPdf: /\.pdf$/i.test(trimmed),
+    error: null,
   };
 }

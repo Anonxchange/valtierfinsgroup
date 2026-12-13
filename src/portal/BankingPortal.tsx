@@ -30,6 +30,13 @@ interface BankingPortalProps {
   onLogout: () => void;
   onToast: (message: string) => void;
   onUpdatePassword?: (newPassword: string) => Promise<string | null>;
+  onUploadAvatar?: (file: File) => Promise<{ url: string | null; error: string | null }>;
+  onRemoveAvatar?: () => Promise<string | null>;
+  onUploadKycDocument?: (
+    side: 'front' | 'back',
+    file: File
+  ) => Promise<{ path: string | null; previewUrl: string | null; error: string | null }>;
+  onRemoveKycDocument?: (side: 'front' | 'back') => Promise<string | null>;
 }
 
 export function BankingPortal({
@@ -45,6 +52,10 @@ export function BankingPortal({
   onLogout,
   onToast,
   onUpdatePassword,
+  onUploadAvatar,
+  onRemoveAvatar,
+  onUploadKycDocument,
+  onRemoveKycDocument,
 }: BankingPortalProps) {
   const [preselectedTransferSource, setPreselectedTransferSource] = useState<string | undefined>(
     undefined
@@ -584,6 +595,10 @@ export function BankingPortal({
       onMarkAllRead={handleMarkAllRead}
       onUpdateProfile={handleUpdateProfile}
       onUpdatePassword={onUpdatePassword}
+      onUploadAvatar={onUploadAvatar}
+      onRemoveAvatar={onRemoveAvatar}
+      onUploadKycDocument={onUploadKycDocument}
+      onRemoveKycDocument={onRemoveKycDocument}
       onSubmitTicket={handleSubmitTicket}
       onTransferFromAccount={(accountId) => setPreselectedTransferSource(accountId)}
     />

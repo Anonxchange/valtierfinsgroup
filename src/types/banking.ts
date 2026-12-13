@@ -96,6 +96,7 @@ export interface MemberProfile {
   dateOfBirth: string;
   clientNumber: string;
   transferPin: string;
+  avatarUrl?: string;
 }
 
 export interface KycInfo {
@@ -743,4 +744,53 @@ export function toDateTimeLocalValue(date: Date = new Date()): string {
 
 export function formatNow(): { full: string; short: string; locale: string } {
   return formatDateLabel(new Date());
+}
+
+export const DEFAULT_AVATAR_SRC =
+  "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'><rect width='40' height='40' fill='%23e5e7eb'/><circle cx='20' cy='15' r='7' fill='%239ca3af'/><path d='M6 38c2-9 9-12 14-12s12 3 14 12z' fill='%239ca3af'/></svg>";
+
+export function isSafeAvatarUrl(url?: string | null): url is string {
+  if (!url || typeof url !== 'string') return false;
+  const trimmed = url.trim();
+  if (!trimmed) return false;
+  if (/^https?:\/\//i.test(trimmed)) return true;
+  if (/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/i.test(trimmed)) return true;
+  return false;
+}
+
+export function isSafeDocumentUrl(url?: string | null): url is string {
+  if (!url || typeof url !== 'string') return false;
+  const trimmed = url.trim();
+  if (!trimmed) return false;
+  if (/^https?:\/\//i.test(trimmed)) return true;
+  if (/^blob:/i.test(trimmed)) return true;
+  if (/^data:(image\/(jpeg|png|webp)|application\/pdf);base64,[A-Za-z0-9+/=]+$/i.test(trimmed)) {
+    return true;
+  }
+  return false;
+}
+
+export function isStoredKycObjectPath(value?: string | null): boolean {
+  if (!value || typeof value !== 'string') return false;
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.includes('..') || trimmed.startsWith('/')) return false;
+  return /^[a-zA-Z0-9_-]+\/kyc-(front|back)-\d+\.(jpg|jpeg|png|webp|pdf)$/i.test(trimmed);
+}
+
+export function formatKycDocumentLabel(value?: string | null): string {
+  if (!value || typeof value !== 'string') return '';
+  const trimmed = value.trim();
+  if (!trimmed) return '';
+  if (isStoredKycObjectPath(trimmed)) {
+    const ext = trimmed.split('.').pop()?.toUpperCase() || 'FILE';
+    return `Stored in Vault (${ext})`;
+  }
+  if (/^data:application\/pdf;base64,/i.test(trimmed)) {
+    return 'Uploaded Document (PDF)';
+  }
+  if (/^data:image\/(jpeg|png|webp);base64,/i.test(trimmed)) {
+    const match = trimmed.match(/^data:image\/(jpeg|png|webp);/i);
+    return `Uploaded Image (${(match?.[1] || 'IMG').toUpperCase()})`;
+  }
+  return trimmed;
 }

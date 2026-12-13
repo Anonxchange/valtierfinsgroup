@@ -1,5 +1,6 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
+import './member-portal.css';
 import {
   BankAccount,
   BankingPortalState,
@@ -16,6 +17,7 @@ import {
   formatAccountNumber,
   formatCurrency,
   formatIbanFromAccount,
+  isSafeAvatarUrl,
 } from '../types/banking';
 import { PageId, PortalPageId } from '../types/routes';
 import {
@@ -118,6 +120,13 @@ export interface MemberMobilePortalProps {
   onMarkRead: (id: string) => void;
   onMarkAllRead: () => void;
   onUpdateProfile: (updates: Partial<MemberProfile>) => void;
+  onUploadAvatar?: (file: File) => Promise<{ url: string | null; error: string | null }>;
+  onRemoveAvatar?: () => Promise<string | null>;
+  onUploadKycDocument?: (
+    side: 'front' | 'back',
+    file: File
+  ) => Promise<{ path: string | null; previewUrl: string | null; error: string | null }>;
+  onRemoveKycDocument?: (side: 'front' | 'back') => Promise<string | null>;
   onUpdatePassword?: (newPassword: string) => Promise<string | null>;
   onSubmitTicket: (payload: {
     name: string;
@@ -192,6 +201,10 @@ export function MemberMobilePortal({
   onMarkRead,
   onMarkAllRead,
   onUpdateProfile,
+  onUploadAvatar,
+  onRemoveAvatar,
+  onUploadKycDocument,
+  onRemoveKycDocument,
   onUpdatePassword,
   onSubmitTicket,
   onTransferFromAccount,
@@ -200,8 +213,27 @@ export function MemberMobilePortal({
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
+  const [avatarLoadFailed, setAvatarLoadFailed] = useState(false);
   const profileDropRef = useRef<HTMLDivElement | null>(null);
   const searchWrapRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    setAvatarLoadFailed(false);
+  }, [state.profile.avatarUrl]);
+
+  const hasValidAvatar = !avatarLoadFailed && isSafeAvatarUrl(state.profile.avatarUrl);
+
+  const renderAvatarContent = (iconSize: number, active?: boolean) =>
+    hasValidAvatar ? (
+      <img
+        src={state.profile.avatarUrl}
+        alt={state.profile.fullName}
+        className="cbm-avatar-img"
+        onError={() => setAvatarLoadFailed(true)}
+      />
+    ) : (
+      <IconProfile size={iconSize} active={active} />
+    );
 
   /* Hero & Dashboard modals/sheets */
   const [hideBalances, setHideBalances] = useState(false);
@@ -930,12 +962,12 @@ export function MemberMobilePortal({
       <motion.button
         type="button"
         whileTap={{ scale: 0.93 }}
-        className="cbm-icon-btn"
+        className={`cbm-icon-btn${hasValidAvatar ? ' has-avatar' : ''}`}
         aria-label="Profile and Settings menu"
         aria-expanded={profileMenuOpen}
         onClick={() => setProfileMenuOpen((v) => !v)}
       >
-        <IconProfile size={20} active={profileMenuOpen} />
+        {renderAvatarContent(20, profileMenuOpen)}
       </motion.button>
 
       {/* Center: Live Search bar */}
@@ -1087,7 +1119,7 @@ export function MemberMobilePortal({
           >
             <div className="cbm-profile-drop-head">
               <div className="cbm-profile-drop-avatar">
-                <IconProfile size={20} active />
+                {renderAvatarContent(20, true)}
               </div>
               <div style={{ minWidth: 0, flex: 1 }}>
                 <div
@@ -1480,7 +1512,7 @@ export function MemberMobilePortal({
               }}
             >
               <span className="cbm-profile-drop-avatar" style={{ width: 36, height: 36 }}>
-                <IconProfile size={18} active />
+                {renderAvatarContent(18, true)}
               </span>
               <div style={{ minWidth: 0, flex: 1, textAlign: 'left' }}>
                 <div style={{ fontWeight: 700, fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
@@ -2837,6 +2869,34 @@ export function MemberMobilePortal({
           {activePage === 'profile' && profileSubView === 'menu' && (
             <section className="scr">
               <h1>Profile Settings</h1>
+              <div className="cbm-profile-hero-card">
+                <div className="cbm-profile-drop-avatar" style={{ width: 54, height: 54 }}>
+                  {renderAvatarContent(24, true)}
+                </div>
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <div
+                    style={{
+                      fontWeight: 700,
+                      fontSize: 16,
+                      whiteSpace: 'nowrap',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                    }}
+                  >
+                    {state.profile.fullName}
+                  </div>
+                  <div className="cbm-mono" style={{ fontSize: 12, color: 'var(--mute)', marginTop: 2 }}>
+                    {state.profile.clientNumber || state.profile.email}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="cbm-avatar-btn"
+                  onClick={() => setProfileSubView('details')}
+                >
+                  {hasValidAvatar ? 'Change Photo' : 'Add Photo'}
+                </button>
+              </div>
               <div className="tl" style={{ marginTop: 12 }}>
                 <button
                   type="button"
@@ -2959,6 +3019,8 @@ export function MemberMobilePortal({
               mode={profileSubView}
               onBack={() => setProfileSubView('menu')}
               onUpdateProfile={onUpdateProfile}
+              onUploadAvatar={onUploadAvatar}
+              onRemoveAvatar={onRemoveAvatar}
               onUpdatePassword={onUpdatePassword}
               onLanguageChange={onLanguageChange}
               onToggleTheme={onToggleTheme}
@@ -2986,6 +3048,9 @@ export function MemberMobilePortal({
               profile={state.profile}
               onBack={() => onNavigate('dashboard')}
               onUpdateKyc={onUpdateKyc}
+              onUploadKycDocument={onUploadKycDocument}
+              onRemoveKycDocument={onRemoveKycDocument}
+              onToast={onToast}
             />
           )}
 

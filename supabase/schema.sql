@@ -45,6 +45,7 @@ create table if not exists public.profiles (
   kyc_ssn text not null default '',
   kyc_front_file text not null default '',
   kyc_back_file text not null default '',
+  avatar_url text not null default '',
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -108,6 +109,7 @@ create table if not exists public.virtual_cards (
 );
 
 -- Safe idempotent column & constraint upgrades for existing databases
+alter table public.profiles add column if not exists avatar_url text not null default '';
 alter table public.bank_accounts add column if not exists freeze_reason text not null default '';
 alter table public.transactions add column if not exists decline_reason text not null default '';
 alter table public.virtual_cards add column if not exists decline_reason text not null default '';
@@ -1085,3 +1087,137 @@ begin
   end loop;
 end;
 $$;
+
+-- -----------------------------------------------------------------------------
+-- 7. SUPABASE STORAGE BUCKET FOR MEMBER PROFILE AVATARS (5 MB, JPEG/PNG/WEBP)
+-- -----------------------------------------------------------------------------
+
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values (
+  'avatars',
+  'avatars',
+  true,
+  5242880,
+  array['image/jpeg', 'image/png', 'image/webp']
+)
+on conflict (id) do update
+set
+  public = excluded.public,
+  file_size_limit = excluded.file_size_limit,
+  allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists "avatars_public_read" on storage.objects;
+create policy "avatars_public_read" on storage.objects
+  for select
+  using (bucket_id = 'avatars');
+
+drop policy if exists "avatars_insert_own" on storage.objects;
+create policy "avatars_insert_own" on storage.objects
+  for insert to authenticated
+  with check (
+    bucket_id = 'avatars'
+    and (
+      (storage.foldername(name))[1] = auth.uid()::text
+      or public.is_admin()
+    )
+  );
+
+drop policy if exists "avatars_update_own" on storage.objects;
+create policy "avatars_update_own" on storage.objects
+  for update to authenticated
+  using (
+    bucket_id = 'avatars'
+    and (
+      (storage.foldername(name))[1] = auth.uid()::text
+      or public.is_admin()
+    )
+  )
+  with check (
+    bucket_id = 'avatars'
+    and (
+      (storage.foldername(name))[1] = auth.uid()::text
+      or public.is_admin()
+    )
+  );
+
+drop policy if exists "avatars_delete_own" on storage.objects;
+create policy "avatars_delete_own" on storage.objects
+  for delete to authenticated
+  using (
+    bucket_id = 'avatars'
+    and (
+      (storage.foldername(name))[1] = auth.uid()::text
+      or public.is_admin()
+    )
+  );
+
+-- -----------------------------------------------------------------------------
+-- 8. PRIVATE SUPABASE STORAGE BUCKET FOR KYC IDENTITY DOCUMENTS
+--    Private (public = false), 10 MB max, JPEG/PNG/WebP/PDF only.
+--    Strictly restricted to the owning authenticated member and admins.
+-- -----------------------------------------------------------------------------
+
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values (
+  'kyc-documents',
+  'kyc-documents',
+  false,
+  10485760,
+  array['image/jpeg', 'image/png', 'image/webp', 'application/pdf']
+)
+on conflict (id) do update
+set
+  public = excluded.public,
+  file_size_limit = excluded.file_size_limit,
+  allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists "kyc_select_own_or_admin" on storage.objects;
+create policy "kyc_select_own_or_admin" on storage.objects
+  for select to authenticated
+  using (
+    bucket_id = 'kyc-documents'
+    and (
+      (storage.foldername(name))[1] = auth.uid()::text
+      or public.is_admin()
+    )
+  );
+
+drop policy if exists "kyc_insert_own_or_admin" on storage.objects;
+create policy "kyc_insert_own_or_admin" on storage.objects
+  for insert to authenticated
+  with check (
+    bucket_id = 'kyc-documents'
+    and (
+      (storage.foldername(name))[1] = auth.uid()::text
+      or public.is_admin()
+    )
+  );
+
+drop policy if exists "kyc_update_own_or_admin" on storage.objects;
+create policy "kyc_update_own_or_admin" on storage.objects
+  for update to authenticated
+  using (
+    bucket_id = 'kyc-documents'
+    and (
+      (storage.foldername(name))[1] = auth.uid()::text
+      or public.is_admin()
+    )
+  )
+  with check (
+    bucket_id = 'kyc-documents'
+    and (
+      (storage.foldername(name))[1] = auth.uid()::text
+      or public.is_admin()
+    )
+  );
+
+drop policy if exists "kyc_delete_own_or_admin" on storage.objects;
+create policy "kyc_delete_own_or_admin" on storage.objects
+  for delete to authenticated
+  using (
+    bucket_id = 'kyc-documents'
+    and (
+      (storage.foldername(name))[1] = auth.uid()::text
+      or public.is_admin()
+    )
+  );

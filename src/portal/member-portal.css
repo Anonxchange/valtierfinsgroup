@@ -322,6 +322,129 @@
   display: grid;
   place-items: center;
   flex: none;
+  overflow: hidden;
+}
+
+.cbm-root .cbm-icon-btn.has-avatar {
+  padding: 0;
+  overflow: hidden;
+}
+
+.cbm-root .cbm-avatar-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
+  display: block;
+}
+
+.cbm-root .cbm-profile-hero-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: var(--card);
+  border: 1px solid var(--ln);
+  box-shadow: var(--elev-sm);
+}
+
+.cbm-root .cbm-avatar-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 4px;
+}
+
+.cbm-root .cbm-avatar-preview {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  background: var(--pri-soft);
+  color: var(--pri);
+  border: 1px solid var(--ln);
+  display: grid;
+  place-items: center;
+  flex: none;
+  overflow: hidden;
+}
+
+.cbm-root .cbm-avatar-meta {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cbm-root .cbm-avatar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cbm-root .cbm-avatar-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 10px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--pri);
+  background: var(--pri-soft);
+  border: 1px solid transparent;
+  transition: background-color 0.15s ease, opacity 0.15s ease;
+}
+
+.cbm-root .cbm-avatar-btn:hover:not(:disabled) {
+  background: rgba(29, 64, 168, 0.16);
+}
+
+.cbm-root .cbm-avatar-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.cbm-root .cbm-avatar-btn-danger {
+  color: var(--red);
+  background: rgba(197, 48, 48, 0.08);
+}
+
+.cbm-root .cbm-avatar-btn-danger:hover:not(:disabled) {
+  background: rgba(197, 48, 48, 0.14);
+}
+
+.cbm-root .cbm-avatar-hint {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--mute);
+}
+
+.cbm-root .cbm-kyc-doc-card {
+  padding: 13px 14px;
+  border-radius: 14px;
+  background: var(--pan);
+  border: 1px solid var(--ln);
+}
+
+.cbm-root .cbm-kyc-doc-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.cbm-root .cbm-kyc-doc-preview-img {
+  width: 100%;
+  max-height: 62vh;
+  object-fit: contain;
+  border-radius: 14px;
+  border: 1px solid var(--ln);
+  background: var(--pan);
+  display: block;
 }
 
 .cbm-root .cbm-profile-drop-item {

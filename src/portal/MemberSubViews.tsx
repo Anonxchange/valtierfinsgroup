@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useMemo, useState } from 'react';
+import { ChangeEvent, FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import {
   IconArrowLeft,
   IconBell,
@@ -40,7 +40,12 @@ import {
   formatAccountNumber,
   formatCurrency,
   formatIbanFromAccount,
+  formatKycDocumentLabel,
+  isSafeAvatarUrl,
+  isSafeDocumentUrl,
+  isStoredKycObjectPath,
 } from '../types/banking';
+import { createKycDocumentSignedUrl } from '../lib/bankingService';
 import { PageId } from '../types/routes';
 
 /* -------------------------------------------------------------------------- */
@@ -609,11 +614,20 @@ export function MobileKycSubView({
   profile,
   onBack,
   onUpdateKyc,
+  onUploadKycDocument,
+  onRemoveKycDocument,
+  onToast,
 }: {
   kyc: KycInfo;
   profile: MemberProfile;
   onBack: () => void;
   onUpdateKyc: (payload: { kyc: Partial<KycInfo>; profile: Partial<MemberProfile> }) => void;
+  onUploadKycDocument?: (
+    side: 'front' | 'back',
+    file: File
+  ) => Promise<{ path: string | null; previewUrl: string | null; error: string | null }>;
+  onRemoveKycDocument?: (side: 'front' | 'back') => Promise<string | null>;
+  onToast?: (msg: string) => void;
 }) {
   const [fullName, setFullName] = useState(profile.fullName);
   const [dob, setDob] = useState(profile.dateOfBirth || '');
@@ -623,8 +637,103 @@ export function MobileKycSubView({
   const [frontFile, setFrontFile] = useState(kyc.frontFileName || '');
   const [backFile, setBackFile] = useState(kyc.backFileName || '');
 
+  const frontInputRef = useRef<HTMLInputElement | null>(null);
+  const backInputRef = useRef<HTMLInputElement | null>(null);
+  const [uploadingSide, setUploadingSide] = useState<'front' | 'back' | null>(null);
+  const [removingSide, setRemovingSide] = useState<'front' | 'back' | null>(null);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [previewDoc, setPreviewDoc] = useState<{
+    title: string;
+    url: string;
+    isPdf: boolean;
+  } | null>(null);
+  const [loadingPreviewSide, setLoadingPreviewSide] = useState<'front' | 'back' | null>(null);
+
+  useEffect(() => {
+    setFrontFile(kyc.frontFileName || '');
+  }, [kyc.frontFileName]);
+
+  useEffect(() => {
+    setBackFile(kyc.backFileName || '');
+  }, [kyc.backFileName]);
+
+  const handleFilePick = async (side: 'front' | 'back', e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!onUploadKycDocument) {
+      if (side === 'front') setFrontFile(file.name);
+      else setBackFile(file.name);
+      return;
+    }
+    setUploadError(null);
+    setUploadingSide(side);
+    try {
+      const res = await onUploadKycDocument(side, file);
+      if (res.error) {
+        setUploadError(res.error);
+      } else if (res.path) {
+        if (side === 'front') setFrontFile(res.path);
+        else setBackFile(res.path);
+        onToast?.(`ID ${side === 'front' ? 'Front' : 'Back'} uploaded securely`);
+      }
+    } catch (err) {
+      setUploadError(err instanceof Error ? err.message : 'Unable to upload KYC document.');
+    } finally {
+      setUploadingSide(null);
+    }
+  };
+
+  const handleRemoveDoc = async (side: 'front' | 'back') => {
+    if (!onRemoveKycDocument) return;
+    setUploadError(null);
+    setRemovingSide(side);
+    try {
+      const err = await onRemoveKycDocument(side);
+      if (err) {
+        setUploadError(err);
+      } else {
+        if (side === 'front') setFrontFile('');
+        else setBackFile('');
+      }
+    } catch (err) {
+      setUploadError(err instanceof Error ? err.message : 'Unable to remove KYC document.');
+    } finally {
+      setRemovingSide(null);
+    }
+  };
+
+  const handlePreviewDoc = async (side: 'front' | 'back', storedValue: string) => {
+    setUploadError(null);
+    setLoadingPreviewSide(side);
+    try {
+      const res = await createKycDocumentSignedUrl(storedValue, 120);
+      if (res.error || !res.url || !isSafeDocumentUrl(res.url)) {
+        setUploadError(res.error || 'Unable to load secure document preview.');
+        return;
+      }
+      setPreviewDoc({
+        title: side === 'front' ? 'ID Document (Front)' : 'ID Document (Back)',
+        url: res.url,
+        isPdf: res.isPdf,
+      });
+    } catch (err) {
+      setUploadError(err instanceof Error ? err.message : 'Unable to open document preview.');
+    } finally {
+      setLoadingPreviewSide(null);
+    }
+  };
+
+  const canPreviewDoc = (val: string) =>
+    isStoredKycObjectPath(val) || /^data:(image\/(jpeg|png|webp)|application\/pdf);base64,/i.test(val);
+
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
+    if (!frontFile || !backFile) {
+      setUploadError('Please upload both the front and back of your identity document before submitting.');
+      return;
+    }
+    setUploadError(null);
     onUpdateKyc({
       profile: {
         fullName: fullName.trim() || profile.fullName,
@@ -635,10 +744,76 @@ export function MobileKycSubView({
       kyc: {
         status: 'Pending Review',
         ssn: ssn.trim(),
-        frontFileName: frontFile || 'id-front.pdf',
-        backFileName: backFile || 'id-back.pdf',
+        frontFileName: frontFile,
+        backFileName: backFile,
       },
     });
+  };
+
+  const renderDocSlot = (side: 'front' | 'back', label: string, storedValue: string) => {
+    const inputRef = side === 'front' ? frontInputRef : backInputRef;
+    const isUploading = uploadingSide === side;
+    const isRemoving = removingSide === side;
+    const isPreviewing = loadingPreviewSide === side;
+    const displayLabel = formatKycDocumentLabel(storedValue);
+    const hasFile = Boolean(storedValue.trim());
+    const previewable = canPreviewDoc(storedValue);
+
+    return (
+      <div className="cbm-kyc-doc-card">
+        <div className="cbm-kyc-doc-head">
+          <div style={{ minWidth: 0, flex: 1 }}>
+            <div style={{ fontWeight: 600, fontSize: 14, color: 'var(--ink)' }}>{label}</div>
+            <div className="cbm-avatar-hint" style={{ marginTop: 2 }}>
+              {hasFile ? displayLabel : 'JPG, PNG, WebP, or PDF · Max 10 MB'}
+            </div>
+          </div>
+          {hasFile && (
+            <span className={`cbm-badge ${previewable ? 'ok' : 'pri'}`}>
+              {previewable ? 'Uploaded' : 'On File'}
+            </span>
+          )}
+        </div>
+        <div className="cbm-avatar-actions" style={{ marginTop: 10 }}>
+          <input
+            ref={inputRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp,application/pdf"
+            style={{ display: 'none' }}
+            aria-label={label}
+            onChange={(e) => handleFilePick(side, e)}
+          />
+          <button
+            type="button"
+            className="cbm-avatar-btn"
+            disabled={isUploading || isRemoving}
+            onClick={() => inputRef.current?.click()}
+          >
+            {isUploading ? 'Uploading...' : hasFile ? 'Replace File' : 'Upload File'}
+          </button>
+          {previewable && (
+            <button
+              type="button"
+              className="cbm-avatar-btn"
+              disabled={isUploading || isRemoving || isPreviewing}
+              onClick={() => handlePreviewDoc(side, storedValue)}
+            >
+              {isPreviewing ? 'Loading...' : 'View'}
+            </button>
+          )}
+          {hasFile && onRemoveKycDocument && (
+            <button
+              type="button"
+              className="cbm-avatar-btn cbm-avatar-btn-danger"
+              disabled={isUploading || isRemoving}
+              onClick={() => handleRemoveDoc(side)}
+            >
+              {isRemoving ? 'Removing...' : 'Remove'}
+            </button>
+          )}
+        </div>
+      </div>
+    );
   };
 
   return (
@@ -665,8 +840,8 @@ export function MobileKycSubView({
             {kyc.status}
           </span>
         </div>
-        <p style={{ fontSize: 12.5, color: 'var(--mute)', margin: 0 }}>
-          Verify your identity to unlock higher transfer limits, international wire transfers, and virtual card issuance.
+        <p style={{ fontSize: 13, color: 'var(--mute)', margin: 0 }}>
+          Identity documents are stored in a private encrypted Supabase vault accessible only to you and compliance reviewers.
         </p>
       </div>
 
@@ -692,38 +867,81 @@ export function MobileKycSubView({
           value={ssn}
           onChange={(e) => setSsn(e.target.value)}
         />
-        <label>ID Document (Front)</label>
-        <input
-          type="file"
-          accept="image/*,.pdf"
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            if (file) setFrontFile(file.name);
-          }}
-        />
-        {frontFile && (
-          <div className="est">
-            Front: <b>{frontFile}</b>
+
+        <label>Government Identity Documents</label>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 12 }}>
+          {renderDocSlot('front', 'ID Document (Front)', frontFile)}
+          {renderDocSlot('back', 'ID Document (Back)', backFile)}
+        </div>
+
+        {uploadError && (
+          <div className="est r" style={{ color: 'var(--red)', marginBottom: 10 }}>
+            {uploadError}
           </div>
         )}
-        <label>ID Document (Back)</label>
-        <input
-          type="file"
-          accept="image/*,.pdf"
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            if (file) setBackFile(file.name);
-          }}
-        />
-        {backFile && (
-          <div className="est">
-            Back: <b>{backFile}</b>
-          </div>
-        )}
-        <button type="submit" className="btn">
+
+        <button
+          type="submit"
+          className="btn"
+          disabled={uploadingSide !== null || removingSide !== null}
+        >
           <IconShield size={16} /> Submit Verification
         </button>
       </form>
+
+      <AdaptiveSheetModal
+        open={Boolean(previewDoc)}
+        onClose={() => setPreviewDoc(null)}
+        ariaLabel={previewDoc?.title || 'KYC Document'}
+      >
+        {previewDoc && isSafeDocumentUrl(previewDoc.url) && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+              <h3 style={{ margin: 0, fontSize: 17, fontWeight: 700 }}>{previewDoc.title}</h3>
+              <button
+                type="button"
+                className="cbm-back-btn"
+                style={{ width: 32, height: 32 }}
+                onClick={() => setPreviewDoc(null)}
+                aria-label="Close document preview"
+              >
+                <IconClose size={15} />
+              </button>
+            </div>
+            {previewDoc.isPdf ? (
+              <div
+                style={{
+                  padding: '22px 16px',
+                  borderRadius: 14,
+                  background: 'var(--pan)',
+                  border: '1px solid var(--ln)',
+                  textAlign: 'center',
+                }}
+              >
+                <IconDocument size={28} color="var(--pri)" active style={{ margin: '0 auto 8px' }} />
+                <div style={{ fontWeight: 600, fontSize: 14 }}>PDF Document Ready</div>
+                <div className="cbm-avatar-hint" style={{ marginTop: 4 }}>
+                  Secure link expires in 2 minutes.
+                </div>
+                <a
+                  href={previewDoc.url}
+                  download={`${previewDoc.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.pdf`}
+                  className="btn"
+                  style={{ marginTop: 14, textDecoration: 'none' }}
+                >
+                  Download PDF
+                </a>
+              </div>
+            ) : (
+              <img
+                src={previewDoc.url}
+                alt={previewDoc.title}
+                className="cbm-kyc-doc-preview-img"
+              />
+            )}
+          </div>
+        )}
+      </AdaptiveSheetModal>
     </section>
   );
 }
@@ -1068,6 +1286,8 @@ export function MobileProfileSecuritySubView({
   mode,
   onBack,
   onUpdateProfile,
+  onUploadAvatar,
+  onRemoveAvatar,
   onUpdatePassword,
   onLanguageChange,
   onToggleTheme,
@@ -1080,6 +1300,8 @@ export function MobileProfileSecuritySubView({
   mode: 'details' | 'preferences';
   onBack: () => void;
   onUpdateProfile: (updates: Partial<MemberProfile>) => void;
+  onUploadAvatar?: (file: File) => Promise<{ url: string | null; error: string | null }>;
+  onRemoveAvatar?: () => Promise<string | null>;
   onUpdatePassword?: (newPassword: string) => Promise<string | null>;
   onLanguageChange: (lang: string) => void;
   onToggleTheme: () => void;
@@ -1089,6 +1311,57 @@ export function MobileProfileSecuritySubView({
   const [fullName, setFullName] = useState(profile.fullName);
   const [phone, setPhone] = useState(profile.phone || '');
   const [addressLine1, setAddressLine1] = useState(profile.addressLine1 || '');
+
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [avatarUploading, setAvatarUploading] = useState(false);
+  const [avatarRemoving, setAvatarRemoving] = useState(false);
+  const [avatarError, setAvatarError] = useState<string | null>(null);
+  const [avatarImgFailed, setAvatarImgFailed] = useState(false);
+
+  useEffect(() => {
+    setAvatarImgFailed(false);
+  }, [profile.avatarUrl]);
+
+  const hasValidAvatar = !avatarImgFailed && isSafeAvatarUrl(profile.avatarUrl);
+
+  const handleAvatarFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !onUploadAvatar) return;
+    setAvatarError(null);
+    setAvatarUploading(true);
+    try {
+      const result = await onUploadAvatar(file);
+      if (result.error) {
+        setAvatarError(result.error);
+      } else {
+        setAvatarImgFailed(false);
+        onToast('Profile photo updated');
+      }
+    } catch (err) {
+      setAvatarError(err instanceof Error ? err.message : 'Unable to upload profile photo.');
+    } finally {
+      setAvatarUploading(false);
+    }
+  };
+
+  const handleAvatarRemove = async () => {
+    if (!onRemoveAvatar) return;
+    setAvatarError(null);
+    setAvatarRemoving(true);
+    try {
+      const err = await onRemoveAvatar();
+      if (err) {
+        setAvatarError(err);
+      } else {
+        onToast('Profile photo removed');
+      }
+    } catch (err) {
+      setAvatarError(err instanceof Error ? err.message : 'Unable to remove profile photo.');
+    } finally {
+      setAvatarRemoving(false);
+    }
+  };
 
   const [newPin, setNewPin] = useState('');
   const [confirmPin, setConfirmPin] = useState('');
@@ -1166,6 +1439,69 @@ export function MobileProfileSecuritySubView({
 
       {mode === 'details' ? (
         <>
+          <div className="fm">
+            <div className="rh">
+              <span>Profile Photo</span>
+              <IconProfile size={17} color="var(--pri)" active />
+            </div>
+            <div className="cbm-avatar-row">
+              <div className="cbm-avatar-preview">
+                {hasValidAvatar ? (
+                  <img
+                    src={profile.avatarUrl}
+                    alt={profile.fullName}
+                    className="cbm-avatar-img"
+                    onError={() => setAvatarImgFailed(true)}
+                  />
+                ) : (
+                  <IconProfile size={30} active />
+                )}
+              </div>
+              <div className="cbm-avatar-meta">
+                <div className="cbm-avatar-actions">
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    onChange={handleAvatarFileChange}
+                    style={{ display: 'none' }}
+                    aria-label="Choose profile photo"
+                  />
+                  <button
+                    type="button"
+                    className="cbm-avatar-btn"
+                    disabled={avatarUploading || avatarRemoving || !onUploadAvatar}
+                    onClick={() => fileInputRef.current?.click()}
+                  >
+                    {avatarUploading
+                      ? 'Uploading...'
+                      : hasValidAvatar
+                        ? 'Change Photo'
+                        : 'Upload Photo'}
+                  </button>
+                  {hasValidAvatar && onRemoveAvatar && (
+                    <button
+                      type="button"
+                      className="cbm-avatar-btn cbm-avatar-btn-danger"
+                      disabled={avatarUploading || avatarRemoving}
+                      onClick={handleAvatarRemove}
+                    >
+                      {avatarRemoving ? 'Removing...' : 'Remove'}
+                    </button>
+                  )}
+                </div>
+                <div className="cbm-avatar-hint">
+                  JPG, PNG, or WebP · Max 5 MB · Automatically optimized
+                </div>
+              </div>
+            </div>
+            {avatarError && (
+              <div className="est r" style={{ color: 'var(--red)', marginTop: 10 }}>
+                {avatarError}
+              </div>
+            )}
+          </div>
+
           <form className="fm" onSubmit={handleProfileSave}>
             <div className="rh">
               <span>Personal Information</span>

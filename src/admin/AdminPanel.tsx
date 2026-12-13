@@ -27,7 +27,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
-import { DEFAULT_AVATAR_SRC } from '../portal/PortalLayout';
+import { DEFAULT_AVATAR_SRC } from '../types/banking';
 import {
   AdminAuditLog,
   BankAccount,
