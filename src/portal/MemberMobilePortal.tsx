@@ -146,8 +146,8 @@ function groupTransactions(txs: BankTransaction[]): { label: string; items: Bank
   return Array.from(groups.entries()).map(([label, items]) => ({ label, items }));
 }
 
-function formatCardNumberMasked(num: string, revealed: boolean): string {
-  const digits = num.replace(/\D/g, '').padEnd(16, '0').slice(0, 16);
+function formatCardNumberMasked(num: string | undefined, revealed: boolean): string {
+  const digits = String(num || '').replace(/\D/g, '').padEnd(16, '0').slice(0, 16);
   if (revealed) {
     return `${digits.slice(0, 4)} ${digits.slice(4, 8)} ${digits.slice(8, 12)} ${digits.slice(12, 16)}`;
   }
@@ -155,16 +155,17 @@ function formatCardNumberMasked(num: string, revealed: boolean): string {
 }
 
 function splitBalanceParts(amount: number): { whole: string; cents: string } {
-  const abs = Math.abs(amount);
+  const safe = Number.isFinite(amount) ? amount : 0;
+  const abs = Math.abs(safe);
   const [intPart, decPart] = abs.toFixed(2).split('.');
   const formattedInt = Number(intPart).toLocaleString('en-US');
   return {
-    whole: `${amount < 0 ? '-' : ''}$${formattedInt}`,
+    whole: `${safe < 0 ? '-' : ''}$${formattedInt}`,
     cents: `.${decPart}`,
   };
 }
 
-const PAYEE_COLORS = ['#d97736', '#2563eb', '#0f766e', '#7c3aed', '#0284c7'];
+const PAYEE_COLORS = ['#1e3a8a', '#0f5c63', '#334155', '#5b3a8c', '#8a5a2b'];
 
 export function MemberMobilePortal({
   activePage,
@@ -209,6 +210,7 @@ export function MemberMobilePortal({
   const [showMoreSheet, setShowMoreSheet] = useState(false);
   const [promoDismissed, setPromoDismissed] = useState(false);
   const [promoIndex, setPromoIndex] = useState(0);
+  const promoTrackRef = useRef<HTMLDivElement | null>(null);
   const [copiedField, setCopiedField] = useState<string | null>(null);
 
   /* Cards state */
@@ -284,9 +286,9 @@ export function MemberMobilePortal({
   const [reqAmount, setReqAmount] = useState('');
   const [reqNote, setReqNote] = useState('');
 
-  /* Close dropdowns on outside click */
+  /* Close dropdowns on outside click/tap */
   useEffect(() => {
-    const handleOutside = (e: MouseEvent) => {
+    const handleOutside = (e: PointerEvent) => {
       const target = e.target as Node;
       if (profileDropRef.current && !profileDropRef.current.contains(target)) {
         setProfileMenuOpen(false);
@@ -295,8 +297,8 @@ export function MemberMobilePortal({
         setSearchFocused(false);
       }
     };
-    document.addEventListener('mousedown', handleOutside);
-    return () => document.removeEventListener('mousedown', handleOutside);
+    document.addEventListener('pointerdown', handleOutside);
+    return () => document.removeEventListener('pointerdown', handleOutside);
   }, []);
 
   /* Sync route-driven sub-tabs */
@@ -330,12 +332,19 @@ export function MemberMobilePortal({
     }
   }, [state.cards, selectedCardId]);
 
-  /* Auto-rotate dashboard promo banner */
+  /* Auto-rotate overlaying banner carousel */
   useEffect(() => {
     if (activePage !== 'dashboard' || promoDismissed) return;
     const timer = window.setInterval(() => {
-      setPromoIndex((i) => (i + 1) % 3);
-    }, 5500);
+      setPromoIndex((i) => {
+        const next = (i + 1) % 3;
+        const el = promoTrackRef.current;
+        if (el) {
+          el.scrollTo({ left: next * el.clientWidth, behavior: 'smooth' });
+        }
+        return next;
+      });
+    }, 6000);
     return () => window.clearInterval(timer);
   }, [activePage, promoDismissed]);
 
@@ -435,9 +444,9 @@ export function MemberMobilePortal({
   const recentPayees = useMemo(() => {
     const seen = new Set<string>();
     const list: { name: string; initial: string; color: string }[] = [];
-    for (const tx of state.transactions) {
+    for (const tx of state.transactions ?? []) {
       if (tx.amount < 0) {
-        const cleaned = tx.description
+        const cleaned = (tx.description || '')
           .replace(/^(Transfer to|Wire to|Withdrawal to|Bill Payment —|Payment to)\s+/i, '')
           .trim();
         const label = cleaned.split(/[·—(]/)[0].trim();
@@ -532,18 +541,18 @@ export function MemberMobilePortal({
       (a) => a.label.toLowerCase().includes(q) || a.sub.toLowerCase().includes(q)
     );
 
-    const txs = state.transactions
+    const txs = (state.transactions ?? [])
       .filter(
         (t) =>
-          t.description.toLowerCase().includes(q) ||
-          t.category.toLowerCase().includes(q) ||
+          (t.description || '').toLowerCase().includes(q) ||
+          (t.category || '').toLowerCase().includes(q) ||
           (t.reference || '').toLowerCase().includes(q) ||
-          String(Math.abs(t.amount)).includes(q)
+          String(Math.abs(t.amount || 0)).includes(q)
       )
       .slice(0, 5);
 
     return { actions, txs };
-  }, [searchQuery, state.transactions, state.kyc.status, onNavigate]);
+  }, [searchQuery, state.transactions, state.kyc?.status, onNavigate]);
 
   const activeCard: VirtualCard | null =
     state.cards.find((c) => c.id === selectedCardId) ?? state.cards[0] ?? null;
@@ -584,28 +593,37 @@ export function MemberMobilePortal({
 
   const promos = [
     {
-      title: 'Deposit via Bank or Crypto',
-      desc: 'Use your live IBAN, SWIFT, or verified crypto deposit addresses.',
-      cta: 'Deposit',
-      accent: '#1734e8',
-      onClick: () => {
-        setDepositInitialTab('bank');
-        onNavigate('deposit');
-      },
-    },
-    {
-      title: 'Zero-fee internal transfers',
-      desc: 'Move funds instantly between your Valtier accounts anytime.',
-      cta: 'Transfer',
-      accent: '#0f766e',
+      title: 'Complimentary Wire & Transfers',
+      desc: 'Priority domestic and international SWIFT settlement for Valtier members.',
+      cta: 'Initiate transfer ›',
+      accent: '#2b3ca8',
+      image: '/images/valtier/portal-banner-1.jpg',
+      alt: 'Priority wire transfers illustration',
       onClick: () => onNavigate('transfers'),
     },
     {
-      title: 'Virtual cards with instant lock',
-      desc: 'Apply for VISA or Mastercard virtual cards and manage limits.',
-      cta: 'Cards',
-      accent: '#6d28d9',
+      title: 'Valtier Virtual Cards',
+      desc: 'Manage card credentials, configure daily limits, or lock instantly.',
+      cta: 'Manage cards ›',
+      accent: '#146c43',
+      image: '/images/valtier/portal-banner-2.jpg',
+      alt: 'Virtual cards illustration',
       onClick: () => onNavigate('cards'),
+    },
+    {
+      title: 'Private Client Referrals',
+      desc: 'Introduce qualified members to Valtier Private Banking.',
+      cta: 'Copy invite link ›',
+      accent: '#9a4a17',
+      image: '/images/valtier/portal-banner-3.jpg',
+      alt: 'Private client referral illustration',
+      onClick: () => {
+        const refLink = `${window.location.origin}/signup?ref=${encodeURIComponent(
+          state.profile.clientNumber || 'VALTIER'
+        )}`;
+        navigator.clipboard?.writeText(refLink).catch(() => {});
+        onToast('Private client referral link copied');
+      },
     },
   ];
 
@@ -866,7 +884,7 @@ export function MemberMobilePortal({
         <div
           className="cbm-tx-av"
           style={{
-            background: isCredit ? 'rgba(16, 185, 129, 0.14)' : 'rgba(23, 52, 232, 0.12)',
+            background: isCredit ? 'rgba(13, 138, 95, 0.12)' : 'var(--pri-soft)',
             color: isCredit ? 'var(--green)' : 'var(--pri)',
           }}
         >
@@ -1288,7 +1306,13 @@ export function MemberMobilePortal({
     </div>
   );
 
-  const currentPromo = promos[promoIndex] ?? promos[0];
+  const scrollToPromo = (idx: number) => {
+    setPromoIndex(idx);
+    const el = promoTrackRef.current;
+    if (el) {
+      el.scrollTo({ left: idx * el.clientWidth, behavior: 'smooth' });
+    }
+  };
 
   return (
     <div className="cbm-root" data-theme={isDark ? 'dark' : 'light'}>
@@ -1414,52 +1438,52 @@ export function MemberMobilePortal({
           {/* SCREEN 0: DASHBOARD (EXACT 4-SCREENSHOT ARCHITECTURE) */}
           {activePage === 'dashboard' && (
             <section className="cbm-dash-body">
-              {/* 1. Dismissible Promo Banner overlapping bottom of blue hero */}
+              {/* 1. Previous Illustrated Banner Carousel overlaying bottom edge of hero */}
               {!promoDismissed && (
-                <>
-                  <div style={{ position: 'relative' }}>
-                    <button
-                      type="button"
-                      className="cbm-promo-card"
-                      onClick={currentPromo.onClick}
-                    >
-                      <div style={{ maxWidth: '72%' }}>
-                        <div style={{ fontSize: 15.5, fontWeight: 700, color: 'var(--ink)' }}>
-                          {currentPromo.title}
-                        </div>
-                        <div style={{ fontSize: 12.5, color: 'var(--mute)', marginTop: 4, lineHeight: 1.4 }}>
-                          {currentPromo.desc}
-                        </div>
-                      </div>
-
-                      {/* Crisp custom geometric emblem */}
-                      <div
-                        style={{
-                          width: 60,
-                          height: 60,
-                          borderRadius: 16,
-                          background: `linear-gradient(135deg, ${currentPromo.accent}20, ${currentPromo.accent}42)`,
-                          display: 'grid',
-                          placeItems: 'center',
-                          color: currentPromo.accent,
-                          flex: 'none',
-                        }}
+                <div className="cbm-banner-overlay-wrap">
+                  <div
+                    ref={promoTrackRef}
+                    className="cbm-pb"
+                    onScroll={(e) => {
+                      const el = e.currentTarget;
+                      if (el.clientWidth > 0) {
+                        const idx = Math.round(el.scrollLeft / el.clientWidth);
+                        if (idx !== promoIndex && idx >= 0 && idx < promos.length) {
+                          setPromoIndex(idx);
+                        }
+                      }
+                    }}
+                  >
+                    {promos.map((item) => (
+                      <button
+                        key={item.title}
+                        type="button"
+                        className="cbm-pc"
+                        onClick={item.onClick}
                       >
-                        <Wallet size={26} />
-                      </div>
-                    </button>
-                    <button
-                      type="button"
-                      className="cbm-promo-close"
-                      aria-label="Dismiss announcement"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setPromoDismissed(true);
-                      }}
-                    >
-                      <X size={15} />
-                    </button>
+                        <img
+                          className="cbm-pg"
+                          src={item.image}
+                          alt={item.alt}
+                          referrerPolicy="no-referrer"
+                        />
+                        <span className="cbm-px">
+                          <b>{item.title}</b>
+                          <small>{item.desc}</small>
+                          <em style={{ color: item.accent }}>{item.cta}</em>
+                        </span>
+                      </button>
+                    ))}
                   </div>
+
+                  <button
+                    type="button"
+                    className="cbm-promo-close"
+                    aria-label="Dismiss announcement"
+                    onClick={() => setPromoDismissed(true)}
+                  >
+                    <X size={14} />
+                  </button>
 
                   <div className="cbm-promo-dots">
                     {promos.map((p, idx) => (
@@ -1467,12 +1491,12 @@ export function MemberMobilePortal({
                         key={p.title}
                         type="button"
                         className={promoIndex === idx ? 'on' : ''}
-                        aria-label={`Slide ${idx + 1}`}
-                        onClick={() => setPromoIndex(idx)}
+                        aria-label={`Banner ${idx + 1}`}
+                        onClick={() => scrollToPromo(idx)}
                       />
                     ))}
                   </div>
-                </>
+                </div>
               )}
 
               <div className="cbm-dash-grid">
@@ -1514,7 +1538,7 @@ export function MemberMobilePortal({
                       }}
                     >
                       <div>
-                        <div className="cbm-widget-kicker">Spend this month</div>
+                        <div className="cbm-widget-kicker">Monthly spend</div>
                         <div className="cbm-widget-val cbm-tnum">
                           {hideBalances ? '••••' : formatCurrency(expenseTotal)}
                         </div>
@@ -1529,22 +1553,22 @@ export function MemberMobilePortal({
                       >
                         <defs>
                           <linearGradient id="valtierSpendGrad" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="0%" stopColor="#1734e8" stopOpacity="0.32" />
-                            <stop offset="100%" stopColor="#1734e8" stopOpacity="0.02" />
+                            <stop offset="0%" stopColor="#1e3a8a" stopOpacity="0.28" />
+                            <stop offset="100%" stopColor="#1e3a8a" stopOpacity="0.02" />
                           </linearGradient>
                         </defs>
                         <path d={spendSparkPath.area} fill="url(#valtierSpendGrad)" />
                         <path
                           d={spendSparkPath.line}
                           fill="none"
-                          stroke="#1734e8"
-                          strokeWidth="2.4"
+                          stroke="#1e3a8a"
+                          strokeWidth="2.2"
                           strokeLinecap="round"
                         />
                       </svg>
                     </button>
 
-                    {/* Widget 2: Total wealth + 3 overlapping colored dots */}
+                    {/* Widget 2: Total wealth + 3 overlapping executive discs */}
                     <button
                       type="button"
                       className="cbm-widget"
@@ -1556,13 +1580,13 @@ export function MemberMobilePortal({
                           {hideBalances ? '••••' : formatCurrency(combinedBalance)}
                         </div>
                         <div className="cbm-widget-delta" style={{ color: 'var(--pri)' }}>
-                          +{hideBalances ? '••' : formatCurrency(incomeTotal)} in
+                          +{hideBalances ? '••' : formatCurrency(incomeTotal)} inflow
                         </div>
                       </div>
                       <div className="cbm-wealth-dots" aria-hidden="true">
-                        <span style={{ background: '#1734e8' }} />
-                        <span style={{ background: '#475569' }} />
-                        <span style={{ background: '#10b981' }} />
+                        <span style={{ background: '#1e3a8a' }} />
+                        <span style={{ background: '#334155' }} />
+                        <span style={{ background: '#0f5c63' }} />
                       </div>
                     </button>
 
@@ -1579,7 +1603,7 @@ export function MemberMobilePortal({
                             Valtier
                           </div>
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 7.5 }}>
-                            <span>•••• {activeCard ? activeCard.cardNumber.slice(-4) : '0000'}</span>
+                            <span>•••• {(activeCard?.cardNumber || '0000').slice(-4)}</span>
                             <span style={{ fontWeight: 700 }}>{activeCard?.network || 'VISA'}</span>
                           </div>
                         </div>
@@ -1759,7 +1783,7 @@ export function MemberMobilePortal({
                         >
                           <div
                             className="cbm-tx-av"
-                            style={{ background: '#1734e8', color: '#fff' }}
+                            style={{ background: 'var(--pri)', color: '#fff' }}
                           >
                             {(tx.description || 'P')[0].toUpperCase()}
                           </div>
@@ -1810,10 +1834,10 @@ export function MemberMobilePortal({
                       className="cbm-wealth-row"
                       onClick={() => onNavigate('accounts')}
                     >
-                      <span className="cbm-wealth-ico" style={{ background: '#0e9aa7' }}>
+                      <span className="cbm-wealth-ico" style={{ background: '#0f5c63' }}>
                         <Link2 size={18} />
                       </span>
-                      <span style={{ fontWeight: 600, fontSize: 14.5 }}>Linked</span>
+                      <span style={{ fontWeight: 600, fontSize: 14.5 }}>Linked Accounts</span>
                       <span
                         className="cbm-tnum"
                         style={{ marginLeft: 'auto', fontWeight: 600, color: 'var(--sub)' }}
@@ -1827,10 +1851,10 @@ export function MemberMobilePortal({
                       className="cbm-wealth-row"
                       onClick={() => onNavigate('accounts')}
                     >
-                      <span className="cbm-wealth-ico" style={{ background: '#261ad4' }}>
+                      <span className="cbm-wealth-ico" style={{ background: '#1e3a8a' }}>
                         <Coins size={18} />
                       </span>
-                      <span style={{ fontWeight: 600, fontSize: 14.5 }}>Cash</span>
+                      <span style={{ fontWeight: 600, fontSize: 14.5 }}>Cash Reserves</span>
                       <span
                         className="cbm-tnum"
                         style={{ marginLeft: 'auto', fontWeight: 600, color: 'var(--sub)' }}
@@ -1844,13 +1868,13 @@ export function MemberMobilePortal({
                       className="cbm-wealth-row"
                       onClick={() => onNavigate('wire-transfer')}
                     >
-                      <span className="cbm-wealth-ico" style={{ background: '#2563eb' }}>
+                      <span className="cbm-wealth-ico" style={{ background: '#334155' }}>
                         <TrendingUp size={18} />
                       </span>
                       <div>
                         <div style={{ fontWeight: 600, fontSize: 14.5 }}>Wire Transfers</div>
                         <div style={{ fontSize: 12, color: 'var(--mute)' }}>
-                          Domestic &amp; international SWIFT wires
+                          Domestic &amp; international SWIFT settlement
                         </div>
                       </div>
                     </button>
@@ -1865,14 +1889,14 @@ export function MemberMobilePortal({
                     >
                       <span
                         className="cbm-wealth-ico"
-                        style={{ background: '#9333ea', fontWeight: 800, fontSize: 17 }}
+                        style={{ background: '#4c1d95', fontWeight: 800, fontSize: 16 }}
                       >
                         ₿
                       </span>
                       <div>
-                        <div style={{ fontWeight: 600, fontSize: 14.5 }}>Crypto</div>
+                        <div style={{ fontWeight: 600, fontSize: 14.5 }}>Digital Assets</div>
                         <div style={{ fontSize: 12, color: 'var(--mute)' }}>
-                          Deposit via verified crypto wallets
+                          Fund via verified institutional crypto wallets
                         </div>
                       </div>
                     </button>
@@ -2383,16 +2407,16 @@ export function MemberMobilePortal({
                       <svg className="bgw" viewBox="0 0 510 300" preserveAspectRatio="none">
                         <defs>
                           <linearGradient id="cg" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="0" stopColor="#1614d4" />
-                            <stop offset="1" stopColor="#0b088a" />
+                            <stop offset="0" stopColor="#0f1b3d" />
+                            <stop offset="1" stopColor="#070d1f" />
                           </linearGradient>
                         </defs>
                         <rect width="510" height="300" fill="url(#cg)" />
-                        <circle cx="25" cy="115" r="130" fill="#4f46e5" opacity=".35" />
+                        <circle cx="25" cy="115" r="130" fill="#1e3a8a" opacity=".42" />
                         <path
                           d="M165 300C225 225 295 135 510 95V178C410 182 335 225 262 300Z"
-                          fill="#3b82f6"
-                          opacity=".55"
+                          fill="#274690"
+                          opacity=".48"
                         />
                       </svg>
                       <div className="gl" />
@@ -2448,7 +2472,7 @@ export function MemberMobilePortal({
                       <div className="cb">
                         <div className="nm">
                           <small>Card holder</small>
-                          {activeCard.holderName.toUpperCase()}
+                          {(activeCard.holderName || state.profile.fullName || 'VALTIER MEMBER').toUpperCase()}
                         </div>
                         <div className="nm">
                           <small>Valid thru</small>
@@ -2580,7 +2604,7 @@ export function MemberMobilePortal({
                             </div>
                             <div className="tx-mid">
                               <b>
-                                {c.label || `${c.network} Card`} · •••• {c.cardNumber.slice(-4)}
+                                {c.label || `${c.network} Card`} · •••• {(c.cardNumber || '0000').slice(-4)}
                               </b>
                               <small>
                                 {c.network} · Limit {formatCurrency(c.dailyLimit)}
@@ -3298,7 +3322,7 @@ export function MemberMobilePortal({
             </div>
             <div className="cbm-row-kv">
               <span style={{ color: 'var(--mute)' }}>Linked Account</span>
-              <span style={{ fontWeight: 600 }}>•••• {activeCard.accountNumber.slice(-4)}</span>
+              <span style={{ fontWeight: 600 }}>•••• {(activeCard.accountNumber || '0000').slice(-4)}</span>
             </div>
             {activeCard.status === 'approved' && (
               <div style={{ marginTop: 14 }}>
