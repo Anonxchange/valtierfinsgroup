@@ -640,7 +640,8 @@ export function MemberMobilePortal({
         </span>
       </button>
     );
-  }; 
+  };
+
   return (
     <div className="cbm-root" data-theme={isDark ? 'dark' : 'light'}>
       {/* Exact decorative geometric SVG background */}
@@ -1351,6 +1352,7 @@ export function MemberMobilePortal({
               )}
             </section>
           )}
+
           {/* SCREEN 2: VIRTUAL CARD — 100% EXACT HTML STRUCTURE */}
           {activePage === 'cards' && (
             <section className="scr">
@@ -2197,4 +2199,3 @@ export function MemberMobilePortal({
     </div>
   );
 }
-  
