@@ -1,28 +1,28 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import {
-  ArrowLeft,
-  Bell,
-  Building,
-  Check,
-  CheckCheck,
-  ChevronDown,
-  Copy,
-  CreditCard,
-  FileText,
-  Headphones,
-  Home,
-  KeyRound,
-  Lock,
-  Mail,
-  Phone,
-  Plus,
-  Search,
-  Send,
-  ShieldCheck,
-  User,
-  Wallet,
-  X,
-} from 'lucide-react';
+  IconArrowLeft,
+  IconBell,
+  IconCard,
+  IconCheck,
+  IconCheckDouble,
+  IconChevronDown,
+  IconClose,
+  IconCopy,
+  IconDocument,
+  IconGlobe,
+  IconHeadset,
+  IconHome,
+  IconKey,
+  IconLock,
+  IconMail,
+  IconPlus,
+  IconProfile,
+  IconSearch,
+  IconSend,
+  IconShield,
+  IconVault,
+  IconWallet,
+} from './ValtierIcons';
 import { LANGUAGES } from '../components/AuthHeader';
 import {
   BankAccount,
@@ -92,7 +92,7 @@ export function MobileAccountsSubView({
     <section className="scr">
       <div className="cbm-back-row">
         <button type="button" className="cbm-back-btn" onClick={onBack} aria-label="Back">
-          <ArrowLeft size={18} />
+          <IconArrowLeft size={18} />
         </button>
         <h1>My Accounts</h1>
       </div>
@@ -101,7 +101,7 @@ export function MobileAccountsSubView({
         <div className="rh">
           <span>Active Accounts ({accounts.length})</span>
           <button type="button" onClick={() => setShowAdd(true)}>
-            <Plus size={14} style={{ display: 'inline', verticalAlign: '-2px' }} /> Open account
+            <IconPlus size={14} style={{ display: 'inline', verticalAlign: '-2px', marginRight: 3 }} /> Open account
           </button>
         </div>
 
@@ -111,8 +111,8 @@ export function MobileAccountsSubView({
               key={acc.id}
               style={{
                 border: '1px solid var(--ln)',
-                borderRadius: 18,
-                padding: 14,
+                borderRadius: 16,
+                padding: 15,
                 background: 'var(--pan)',
               }}
             >
@@ -121,10 +121,10 @@ export function MobileAccountsSubView({
                   <div style={{ fontSize: 12, color: 'var(--mute)' }}>
                     {acc.name} · {acc.type}
                   </div>
-                  <div style={{ fontSize: 22, fontWeight: 700, marginTop: 2 }}>
+                  <div className="cbm-tnum" style={{ fontSize: 22, fontWeight: 700, marginTop: 2, letterSpacing: '-0.02em' }}>
                     {formatCurrency(acc.balance)}
                   </div>
-                  <div style={{ fontSize: 11, color: 'var(--mute)', marginTop: 2 }}>
+                  <div className="cbm-mono" style={{ fontSize: 11, color: 'var(--mute)', marginTop: 2 }}>
                     {acc.maskedNumber}
                   </div>
                 </div>
@@ -139,7 +139,7 @@ export function MobileAccountsSubView({
                     marginTop: 8,
                     padding: '8px 10px',
                     borderRadius: 10,
-                    background: 'rgba(224,82,79,.12)',
+                    background: 'rgba(197,48,48,.12)',
                     color: 'var(--red)',
                     fontSize: 11.5,
                   }}
@@ -156,7 +156,7 @@ export function MobileAccountsSubView({
                   style={{ background: 'var(--card)' }}
                   onClick={() => onTransferFrom(acc.id)}
                 >
-                  <Send size={14} /> Transfer
+                  <IconSend size={14} /> Transfer
                 </button>
                 <button
                   type="button"
@@ -164,7 +164,7 @@ export function MobileAccountsSubView({
                   style={{ background: 'var(--card)', color: 'var(--pri)' }}
                   onClick={() => setSelected(acc)}
                 >
-                  <CreditCard size={14} /> Details
+                  <IconCard size={14} /> Details
                 </button>
               </div>
             </div>
@@ -181,7 +181,7 @@ export function MobileAccountsSubView({
                 <div style={{ fontSize: 11.5, color: 'var(--mute)' }}>Opened {selected.openedAt}</div>
               </div>
               <button type="button" className="cbm-back-btn" onClick={() => setSelected(null)}>
-                <X size={16} />
+                <IconClose size={16} />
               </button>
             </div>
             {[
@@ -195,14 +195,14 @@ export function MobileAccountsSubView({
               <div key={row.label} className="cbm-row-kv">
                 <div style={{ minWidth: 0 }}>
                   <div style={{ fontSize: 11, color: 'var(--mute)' }}>{row.label}</div>
-                  <div style={{ fontWeight: 600, wordBreak: 'break-all' }}>{row.value}</div>
+                  <div className="cbm-mono" style={{ fontWeight: 600, wordBreak: 'break-all' }}>{row.value}</div>
                 </div>
                 <button
                   type="button"
                   className="cbm-copy-btn"
                   onClick={() => handleCopy(row.label, row.value)}
                 >
-                  {copied === row.label ? <Check size={12} /> : <Copy size={12} />}
+                  {copied === row.label ? <IconCheck size={12} /> : <IconCopy size={12} />}
                   {copied === row.label ? 'Copied' : 'Copy'}
                 </button>
               </div>
@@ -213,7 +213,7 @@ export function MobileAccountsSubView({
                   marginTop: 10,
                   padding: 10,
                   borderRadius: 12,
-                  background: 'rgba(224,82,79,.12)',
+                  background: 'rgba(197,48,48,.12)',
                   color: 'var(--red)',
                   fontSize: 12,
                 }}
@@ -231,7 +231,7 @@ export function MobileAccountsSubView({
             <div className="cbm-modal-head">
               <h3>Open New Account</h3>
               <button type="button" className="cbm-back-btn" onClick={() => setShowAdd(false)}>
-                <X size={16} />
+                <IconClose size={16} />
               </button>
             </div>
             <form onSubmit={handleCreate} className="fm" style={{ margin: 0, border: 0, padding: 0, boxShadow: 'none' }}>
@@ -403,7 +403,7 @@ export function MobileDepositPanel({
               setError(null);
             }}
           >
-            <Building size={15} /> Bank Transfer
+            <IconVault size={15} active={tab === 'bank'} /> Bank Transfer
           </button>
           <button
             type="button"
@@ -414,7 +414,7 @@ export function MobileDepositPanel({
               setError(null);
             }}
           >
-            <Wallet size={15} /> Crypto Wallet
+            <IconWallet size={15} active={tab === 'crypto'} /> Crypto Wallet
           </button>
         </div>
 
@@ -459,7 +459,7 @@ export function MobileDepositPanel({
                 >
                   <div style={{ minWidth: 0 }}>
                     <span>{row.label}</span>
-                    <b style={{ marginTop: 2 }}>{row.value}</b>
+                    <b className="cbm-mono" style={{ marginTop: 2 }}>{row.value}</b>
                   </div>
                   <button
                     type="button"
@@ -467,7 +467,7 @@ export function MobileDepositPanel({
                     style={{ background: 'var(--card)' }}
                     onClick={() => handleCopy(row.label, row.value)}
                   >
-                    {copiedKey === row.label ? <Check size={12} /> : <Copy size={12} />}
+                    {copiedKey === row.label ? <IconCheck size={12} /> : <IconCopy size={12} />}
                     {copiedKey === row.label ? 'Copied' : 'Copy'}
                   </button>
                 </div>
@@ -526,7 +526,7 @@ export function MobileDepositPanel({
                     <span>
                       {activeCrypto.name} Wallet Address ({activeCrypto.network})
                     </span>
-                    <b style={{ fontSize: 12.5, wordBreak: 'break-all' }}>{activeCrypto.address}</b>
+                    <b className="cbm-mono" style={{ fontSize: 12, wordBreak: 'break-all' }}>{activeCrypto.address}</b>
                   </div>
                   <button
                     type="button"
@@ -535,9 +535,9 @@ export function MobileDepositPanel({
                     onClick={() => handleCopy(`${activeCrypto.ticker} Address`, activeCrypto.address)}
                   >
                     {copiedKey === `${activeCrypto.ticker} Address` ? (
-                      <Check size={12} />
+                      <IconCheck size={12} />
                     ) : (
-                      <Copy size={12} />
+                      <IconCopy size={12} />
                     )}
                     Copy
                   </button>
@@ -640,7 +640,7 @@ export function MobileKycSubView({
     <section className="scr">
       <div className="cbm-back-row">
         <button type="button" className="cbm-back-btn" onClick={onBack} aria-label="Back">
-          <ArrowLeft size={18} />
+          <IconArrowLeft size={18} />
         </button>
         <h1>KYC Verification</h1>
       </div>
@@ -716,7 +716,7 @@ export function MobileKycSubView({
           </div>
         )}
         <button type="submit" className="btn">
-          <ShieldCheck size={16} /> Submit Verification
+          <IconShield size={16} /> Submit Verification
         </button>
       </form>
     </section>
@@ -743,7 +743,7 @@ export function MobileNotificationsSubView({
     <section className="scr">
       <div className="cbm-back-row">
         <button type="button" className="cbm-back-btn" onClick={onBack} aria-label="Back">
-          <ArrowLeft size={18} />
+          <IconArrowLeft size={18} />
         </button>
         <h1>Notifications</h1>
       </div>
@@ -754,7 +754,7 @@ export function MobileNotificationsSubView({
         </b>
         {unread > 0 && (
           <button type="button" onClick={onMarkAllRead}>
-            <CheckCheck size={14} style={{ display: 'inline', verticalAlign: '-2px', marginRight: 4 }} />
+            <IconCheckDouble size={14} style={{ display: 'inline', verticalAlign: '-2px', marginRight: 4 }} />
             Mark all read
           </button>
         )}
@@ -763,7 +763,7 @@ export function MobileNotificationsSubView({
       <div className="tl">
         {notifications.length === 0 ? (
           <div style={{ padding: '28px 10px', textAlign: 'center', color: 'var(--mute)' }}>
-            <Bell size={24} style={{ margin: '0 auto 8px', opacity: 0.45 }} />
+            <IconBell size={24} style={{ margin: '0 auto 8px', opacity: 0.45 }} />
             <div>You have no notifications yet.</div>
           </div>
         ) : (
@@ -775,7 +775,7 @@ export function MobileNotificationsSubView({
                   color: n.read ? 'var(--mute)' : 'var(--pri)',
                 }}
               >
-                {n.read ? <CheckCheck size={18} /> : <Bell size={18} />}
+                {n.read ? <IconCheckDouble size={18} /> : <IconBell size={18} active />}
               </div>
               <div className="tx-mid">
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
@@ -793,7 +793,7 @@ export function MobileNotificationsSubView({
                       className="cbm-copy-btn"
                       onClick={() => onMarkRead(n.id)}
                     >
-                      <Check size={12} /> Mark Read
+                      <IconCheck size={12} /> Mark Read
                     </button>
                   )}
                 </div>
@@ -886,7 +886,7 @@ export function MobileHelpCenterSubView({
     <section className="scr">
       <div className="cbm-back-row">
         <button type="button" className="cbm-back-btn" onClick={onBack} aria-label="Back">
-          <ArrowLeft size={18} />
+          <IconArrowLeft size={18} />
         </button>
         <h1>Help Centre</h1>
       </div>
@@ -895,12 +895,12 @@ export function MobileHelpCenterSubView({
       <div className="cw">
         <div className="rh">
           <span>24/7 Client Concierge</span>
-          <Headphones size={18} color="var(--pri)" />
+          <IconHeadset size={18} color="var(--pri)" active />
         </div>
         <div className="info" style={{ marginBottom: 12 }}>
           <div>
             <span>24/7 Hotline</span>
-            <b>+1 (800) 555-0194</b>
+            <b className="cbm-tnum">+1 (800) 555-0194</b>
           </div>
           <div>
             <span>Concierge Email</span>
@@ -909,14 +909,14 @@ export function MobileHelpCenterSubView({
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
           <button type="button" className="btn-sec" onClick={() => onNavigate('cards')}>
-            <Lock size={14} /> Freeze Card
+            <IconLock size={14} /> Freeze Card
           </button>
           <button
             type="button"
             className="btn-sec"
             onClick={() => onNavigate('pending-transactions')}
           >
-            <FileText size={14} /> Pending Items
+            <IconDocument size={14} /> Pending Items
           </button>
         </div>
       </div>
@@ -925,7 +925,7 @@ export function MobileHelpCenterSubView({
       <div className="fm">
         <label>Search Help Topics</label>
         <div style={{ position: 'relative' }}>
-          <Search
+          <IconSearch
             size={15}
             style={{ position: 'absolute', left: 12, top: 14, color: 'var(--mute)' }}
           />
@@ -956,7 +956,7 @@ export function MobileHelpCenterSubView({
                 }}
               >
                 <span>{item.q}</span>
-                <ChevronDown
+                <IconChevronDown
                   size={16}
                   style={{
                     flex: 'none',
@@ -977,7 +977,7 @@ export function MobileHelpCenterSubView({
       <form className="fm" onSubmit={handleSubmit}>
         <div className="rh">
           <span>Open a Support Case</span>
-          <Mail size={16} color="var(--pri)" />
+          <IconMail size={16} color="var(--pri)" active />
         </div>
         {submittedId && (
           <div
@@ -1154,7 +1154,7 @@ export function MobileProfileSecuritySubView({
     <section className="scr">
       <div className="cbm-back-row">
         <button type="button" className="cbm-back-btn" onClick={onBack} aria-label="Back">
-          <ArrowLeft size={18} />
+          <IconArrowLeft size={18} />
         </button>
         <h1>{mode === 'details' ? 'Profile & Security' : 'Settings & Preferences'}</h1>
       </div>
@@ -1164,10 +1164,10 @@ export function MobileProfileSecuritySubView({
           <form className="fm" onSubmit={handleProfileSave}>
             <div className="rh">
               <span>Personal Information</span>
-              <User size={16} color="var(--pri)" />
+              <IconProfile size={17} color="var(--pri)" active />
             </div>
             <label>Client Number</label>
-            <input type="text" value={profile.clientNumber || 'C-482910'} disabled />
+            <input className="cbm-mono" type="text" value={profile.clientNumber || 'C-482910'} disabled />
             <label>Email Address</label>
             <input type="email" value={profile.email} disabled />
             <label>Full Name</label>
@@ -1194,7 +1194,7 @@ export function MobileProfileSecuritySubView({
           <form className="fm" onSubmit={handlePinSave}>
             <div className="rh">
               <span>Wire Transfer PIN</span>
-              <KeyRound size={16} color="var(--pri)" />
+              <IconKey size={17} color="var(--pri)" active />
             </div>
             <div className="est">
               Current status:{' '}
@@ -1231,7 +1231,7 @@ export function MobileProfileSecuritySubView({
           <form className="fm" onSubmit={handlePasswordSave}>
             <div className="rh">
               <span>Change Login Password</span>
-              <Lock size={16} color="var(--pri)" />
+              <IconLock size={17} color="var(--pri)" active />
             </div>
             <label>New Password</label>
             <input
@@ -1261,7 +1261,7 @@ export function MobileProfileSecuritySubView({
         <div className="fm">
           <div className="rh">
             <span>Display &amp; Regional</span>
-            <Phone size={16} color="var(--pri)" />
+            <IconGlobe size={17} color="var(--pri)" active />
           </div>
           <label>Preferred Language</label>
           <select value={language} onChange={(e) => onLanguageChange(e.target.value)}>
@@ -1277,7 +1277,7 @@ export function MobileProfileSecuritySubView({
               Switch to {isDark ? 'Light' : 'Dark'} Theme
             </button>
             <button type="button" className="btn-sec" onClick={() => onNavigate('home')}>
-              <Home size={15} /> Return to Website Home (Session Stays Active)
+              <IconHome size={15} /> Return to Website Home (Session Stays Active)
             </button>
           </div>
         </div>
