@@ -1,7 +1,117 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { animate, motion, useMotionValue, useReducedMotion, useSpring } from 'motion/react';
+import { ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AnimatePresence,
+  PanInfo,
+  animate,
+  motion,
+  useMotionValue,
+  useReducedMotion,
+  useSpring,
+} from 'motion/react';
 import { BankTransaction, VirtualCard, formatCurrency } from '../types/banking';
 import { ValtierMonogram } from './ValtierIcons';
+
+/* -------------------------------------------------------------------------- */
+/* 0. RESPONSIVE VIEWPORT HOOK + ADAPTIVE BOTTOM SHEET (MOBILE) / DIALOG      */
+/* -------------------------------------------------------------------------- */
+export function useIsMobile(breakpointPx = 767): boolean {
+  const [isMobile, setIsMobile] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return true;
+    return window.matchMedia(`(max-width: ${breakpointPx}px)`).matches;
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia(`(max-width: ${breakpointPx}px)`);
+    const onChange = (e: MediaQueryListEvent) => setIsMobile(e.matches);
+    setIsMobile(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, [breakpointPx]);
+
+  return isMobile;
+}
+
+const SHEET_SPRING = { type: 'spring' as const, stiffness: 380, damping: 36, mass: 0.85 };
+const DIALOG_SPRING = { type: 'spring' as const, stiffness: 420, damping: 34, mass: 0.8 };
+
+export function AdaptiveSheetModal({
+  open,
+  onClose,
+  children,
+  ariaLabel,
+}: {
+  open: boolean;
+  onClose: () => void;
+  children: ReactNode;
+  ariaLabel?: string;
+}) {
+  const isMobile = useIsMobile(767);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
+
+  const handleDragEnd = (_: MouseEvent | TouchEvent | PointerEvent, info: PanInfo) => {
+    if (info.offset.y > 90 || info.velocity.y > 480) {
+      onClose();
+    }
+  };
+
+  return (
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          className={`cbm-modal-backdrop ${isMobile ? 'is-sheet' : 'is-dialog'}`}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.18 }}
+          onClick={onClose}
+          role="dialog"
+          aria-modal="true"
+          aria-label={ariaLabel}
+        >
+          {isMobile ? (
+            <motion.div
+              className="cbm-modal-card cbm-bottom-sheet"
+              initial={{ y: '100%' }}
+              animate={{ y: 0 }}
+              exit={{ y: '100%' }}
+              transition={SHEET_SPRING}
+              drag="y"
+              dragConstraints={{ top: 0, bottom: 0 }}
+              dragElastic={{ top: 0.04, bottom: 0.45 }}
+              onDragEnd={handleDragEnd}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="cbm-sheet-handle-wrap" aria-hidden="true">
+                <span className="cbm-sheet-handle" />
+              </div>
+              <div className="cbm-sheet-body">{children}</div>
+            </motion.div>
+          ) : (
+            <motion.div
+              className="cbm-modal-card cbm-center-dialog"
+              initial={{ opacity: 0, scale: 0.95, y: 12 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.96, y: 8 }}
+              transition={DIALOG_SPRING}
+              onClick={(e) => e.stopPropagation()}
+            >
+              {children}
+            </motion.div>
+          )}
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}
 
 /* -------------------------------------------------------------------------- */
 /* 1. ANIMATED TABULAR BALANCE COUNTER (SPRING-EASED)                         */

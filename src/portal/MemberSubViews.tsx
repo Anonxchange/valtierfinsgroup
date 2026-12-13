@@ -23,6 +23,7 @@ import {
   IconVault,
   IconWallet,
 } from './ValtierIcons';
+import { AdaptiveSheetModal } from './SwissPortalCraft';
 import { LANGUAGES } from '../components/AuthHeader';
 import {
   BankAccount,
@@ -105,7 +106,7 @@ export function MobileAccountsSubView({
           </button>
         </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div className="cbm-accounts-grid">
           {accounts.map((acc) => (
             <div
               key={acc.id}
@@ -172,15 +173,19 @@ export function MobileAccountsSubView({
         </div>
       </div>
 
-      {selected && (
-        <div className="cbm-modal-backdrop" onClick={() => setSelected(null)}>
-          <div className="cbm-modal-card" onClick={(e) => e.stopPropagation()}>
+      <AdaptiveSheetModal
+        open={Boolean(selected)}
+        onClose={() => setSelected(null)}
+        ariaLabel="Account Details"
+      >
+        {selected && (
+          <>
             <div className="cbm-modal-head">
               <div>
                 <h3>{selected.name} Account</h3>
                 <div style={{ fontSize: 11.5, color: 'var(--mute)' }}>Opened {selected.openedAt}</div>
               </div>
-              <button type="button" className="cbm-back-btn" onClick={() => setSelected(null)}>
+              <button type="button" className="cbm-back-btn" onClick={() => setSelected(null)} aria-label="Close">
                 <IconClose size={16} />
               </button>
             </div>
@@ -221,50 +226,50 @@ export function MobileAccountsSubView({
                 <strong>Freeze Reason:</strong> {selected.freezeReason}
               </div>
             )}
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </AdaptiveSheetModal>
 
-      {showAdd && (
-        <div className="cbm-modal-backdrop" onClick={() => setShowAdd(false)}>
-          <div className="cbm-modal-card" onClick={(e) => e.stopPropagation()}>
-            <div className="cbm-modal-head">
-              <h3>Open New Account</h3>
-              <button type="button" className="cbm-back-btn" onClick={() => setShowAdd(false)}>
-                <IconClose size={16} />
-              </button>
-            </div>
-            <form onSubmit={handleCreate} className="fm" style={{ margin: 0, border: 0, padding: 0, boxShadow: 'none' }}>
-              <label>Account Name</label>
-              <input
-                type="text"
-                placeholder="e.g. Travel Savings"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                required
-              />
-              <label>Account Type</label>
-              <select value={type} onChange={(e) => setType(e.target.value as BankAccount['type'])}>
-                <option value="Savings">Savings</option>
-                <option value="Checking">Checking</option>
-                <option value="Business">Business</option>
-                <option value="Investment">Investment</option>
-              </select>
-              <label>Initial Opening Amount (USD)</label>
-              <input
-                type="number"
-                min="0"
-                step="0.01"
-                value={initialDeposit}
-                onChange={(e) => setInitialDeposit(e.target.value)}
-              />
-              <button type="submit" className="btn">
-                Create Account
-              </button>
-            </form>
-          </div>
+      <AdaptiveSheetModal
+        open={showAdd}
+        onClose={() => setShowAdd(false)}
+        ariaLabel="Open New Account"
+      >
+        <div className="cbm-modal-head">
+          <h3>Open New Account</h3>
+          <button type="button" className="cbm-back-btn" onClick={() => setShowAdd(false)} aria-label="Close">
+            <IconClose size={16} />
+          </button>
         </div>
-      )}
+        <form onSubmit={handleCreate} className="fm" style={{ margin: 0, border: 0, padding: 0, boxShadow: 'none' }}>
+          <label>Account Name</label>
+          <input
+            type="text"
+            placeholder="e.g. Travel Savings"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            required
+          />
+          <label>Account Type</label>
+          <select value={type} onChange={(e) => setType(e.target.value as BankAccount['type'])}>
+            <option value="Savings">Savings</option>
+            <option value="Checking">Checking</option>
+            <option value="Business">Business</option>
+            <option value="Investment">Investment</option>
+          </select>
+          <label>Initial Opening Amount (USD)</label>
+          <input
+            type="number"
+            min="0"
+            step="0.01"
+            value={initialDeposit}
+            onChange={(e) => setInitialDeposit(e.target.value)}
+          />
+          <button type="submit" className="btn">
+            Create Account
+          </button>
+        </form>
+      </AdaptiveSheetModal>
     </section>
   );
 }

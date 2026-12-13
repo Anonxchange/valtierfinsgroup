@@ -27,6 +27,7 @@ import {
   MobileProfileSecuritySubView,
 } from './MemberSubViews';
 import {
+  AdaptiveSheetModal,
   AnimatedBalance,
   InteractiveSpendChart,
   MetallicVirtualCard,
@@ -1306,125 +1307,356 @@ export function MemberMobilePortal({
     }
   };
 
+  const primaryNavItems = [
+    {
+      key: 'home',
+      label: 'Home',
+      active: activePage === 'dashboard',
+      icon: (on: boolean) => <IconHome size={20} active={on} />,
+      onClick: () => onNavigate('dashboard'),
+    },
+    {
+      key: 'activity',
+      label: 'Activity',
+      active: isTxArea,
+      icon: (on: boolean) => <IconTrend size={20} active={on} />,
+      onClick: () => onNavigate('transaction-history'),
+    },
+    {
+      key: 'transfers',
+      label: 'Transfers',
+      active: isTransferArea,
+      icon: (on: boolean) => <IconTransfer size={20} active={on} />,
+      onClick: () => onNavigate('transfers'),
+    },
+    {
+      key: 'crypto',
+      label: 'Crypto',
+      active: isDepositPage,
+      icon: (on: boolean) => <IconCrypto size={20} active={on} />,
+      onClick: () => {
+        setDepositInitialTab('crypto');
+        onNavigate('deposit');
+      },
+    },
+    {
+      key: 'cards',
+      label: 'Cards',
+      active: activePage === 'cards',
+      icon: (on: boolean) => <IconCard size={20} active={on} />,
+      onClick: () => onNavigate('cards'),
+    },
+  ];
+
   return (
     <MotionConfig reducedMotion="user">
     <div className="cbm-root" data-theme={isDark ? 'dark' : 'light'}>
-      <div className="cbm-shell">
-        {/* TOP AREA: Deep Blue Hero on Dashboard, Compact Header on Sub-Pages */}
-        {activePage === 'dashboard' ? (
-          <div className="cbm-hero">
-            {renderHeaderRow()}
+      <div className="cbm-app-frame">
+        {/* DESKTOP PRIVATE SWISS WEALTH SIDEBAR (>= 1100px) */}
+        <aside className="cbm-sidebar" aria-label="Desktop Navigation">
+          <button
+            type="button"
+            className="cbm-side-brand"
+            onClick={() => onNavigate('dashboard')}
+          >
+            <span className="cbm-side-crest">
+              <ValtierMonogram size={20} variant="solid" />
+            </span>
+            <div>
+              <div className="cbm-side-title">Valtier</div>
+              <div className="cbm-side-sub">PRIVATE BANKING</div>
+            </div>
+          </button>
 
-            {/* Centered Hero Balance with Spring Animated Counter */}
-            <div className="cbm-bal-center">
-              <div className="cbm-bal-label">
-                <ValtierMonogram size={14} variant="etched" style={{ opacity: 0.9 }} />
-                <span>
-                  {primaryAccount?.name || 'Main'} · USD
+          <div className="cbm-side-section-label">Portfolio</div>
+          <nav className="cbm-side-nav">
+            {primaryNavItems.map((tab) => (
+              <button
+                key={tab.key}
+                type="button"
+                className={`cbm-side-item ${tab.active ? 'on' : ''}`}
+                onClick={tab.onClick}
+              >
+                {tab.active && (
+                  <motion.span
+                    layoutId="cbmDesktopNavPill"
+                    className="cbm-side-pill"
+                    transition={SWISS_SPRING}
+                  />
+                )}
+                <span className="cbm-side-item-inner">
+                  {tab.icon(tab.active)}
+                  <span>{tab.label}</span>
                 </span>
-                <button
-                  type="button"
-                  onClick={() => setHideBalances((h) => !h)}
-                  aria-label={hideBalances ? 'Show balance' : 'Hide balance'}
-                  style={{
-                    color: 'rgba(255,255,255,0.88)',
-                    display: 'grid',
-                    placeItems: 'center',
-                    padding: 4,
-                  }}
-                >
-                  {hideBalances ? <IconEyeOff size={15} /> : <IconEye size={15} />}
-                </button>
-              </div>
+              </button>
+            ))}
 
-              <div className="cbm-bal-amount cbm-tnum">
-                <AnimatedBalance amount={primaryAccount?.balance ?? 0} hidden={hideBalances} />
-              </div>
-
-              {primaryAccount?.status === 'Frozen' && (
-                <div
-                  style={{
-                    maxWidth: 320,
-                    margin: '0 auto 14px',
-                    padding: '6px 12px',
-                    borderRadius: 12,
-                    background: 'rgba(197, 48, 48, 0.36)',
-                    fontSize: 12,
-                    color: '#fff',
-                  }}
-                >
-                  Account Frozen{primaryAccount.freezeReason ? `: ${primaryAccount.freezeReason}` : ''}
-                </div>
+            <button
+              type="button"
+              className={`cbm-side-item ${activePage === 'accounts' ? 'on' : ''}`}
+              onClick={() => onNavigate('accounts')}
+            >
+              {activePage === 'accounts' && (
+                <motion.span
+                  layoutId="cbmDesktopNavPill"
+                  className="cbm-side-pill"
+                  transition={SWISS_SPRING}
+                />
               )}
+              <span className="cbm-side-item-inner">
+                <IconVault size={20} active={activePage === 'accounts'} />
+                <span>My Accounts</span>
+                <span className="cbm-side-meta">{orderedAccounts.length}</span>
+              </span>
+            </button>
+          </nav>
 
-              <motion.button
-                type="button"
-                whileTap={{ scale: 0.96 }}
-                className="cbm-accounts-pill"
-                onClick={() => setShowAccountsSheet(true)}
-              >
-                <span>Accounts</span>
-                <IconChevronRight size={13} style={{ opacity: 0.85 }} />
-              </motion.button>
-            </div>
+          <div className="cbm-side-section-label">Client Desk</div>
+          <div className="cbm-side-nav">
+            <button
+              type="button"
+              className={`cbm-side-item ${activePage === 'pending-transactions' ? 'on' : ''}`}
+              onClick={() => onNavigate('pending-transactions')}
+            >
+              <span className="cbm-side-item-inner">
+                <IconClock size={19} active={activePage === 'pending-transactions'} />
+                <span>Pending</span>
+                {pendingCount > 0 && <span className="cbm-badge warn">{pendingCount}</span>}
+              </span>
+            </button>
 
-            {/* 4 Circular Quick Action Buttons (Add money | Transfer | Details | More) */}
-            <div className="cbm-hero-actions">
-              <motion.button
-                type="button"
-                whileTap={{ scale: 0.94 }}
-                className="cbm-hero-act"
-                onClick={() => {
-                  setDepositInitialTab('bank');
-                  onNavigate('deposit');
-                }}
-              >
-                <span className="cbm-hero-act-circle">
-                  <IconPlus size={22} />
+            <button
+              type="button"
+              className={`cbm-side-item ${activePage === 'kyc' ? 'on' : ''}`}
+              onClick={() => onNavigate('kyc')}
+            >
+              <span className="cbm-side-item-inner">
+                <IconShield size={19} active={activePage === 'kyc'} />
+                <span>KYC Status</span>
+                <span
+                  className={`cbm-badge ${
+                    state.kyc.status === 'Approved'
+                      ? 'ok'
+                      : state.kyc.status === 'Pending Review'
+                        ? 'warn'
+                        : 'pri'
+                  }`}
+                >
+                  {state.kyc.status === 'Pending Review' ? 'Review' : state.kyc.status}
                 </span>
-                <span>Add money</span>
-              </motion.button>
+              </span>
+            </button>
 
-              <motion.button
-                type="button"
-                whileTap={{ scale: 0.94 }}
-                className="cbm-hero-act"
-                onClick={() => onNavigate('transfers')}
-              >
-                <span className="cbm-hero-act-circle">
-                  <IconTransfer size={20} />
-                </span>
-                <span>Transfer</span>
-              </motion.button>
+            <button
+              type="button"
+              className={`cbm-side-item ${activePage === 'support' ? 'on' : ''}`}
+              onClick={() => onNavigate('support')}
+            >
+              <span className="cbm-side-item-inner">
+                <IconHelp size={19} active={activePage === 'support'} />
+                <span>Help Centre</span>
+              </span>
+            </button>
 
-              <motion.button
-                type="button"
-                whileTap={{ scale: 0.94 }}
-                className="cbm-hero-act"
-                onClick={() => setShowDetailsModal(true)}
-              >
-                <span className="cbm-hero-act-circle">
-                  <IconDetails size={20} />
-                </span>
-                <span>Details</span>
-              </motion.button>
-
-              <motion.button
-                type="button"
-                whileTap={{ scale: 0.94 }}
-                className="cbm-hero-act"
-                onClick={() => setShowMoreSheet(true)}
-              >
-                <span className="cbm-hero-act-circle">
-                  <IconMore size={20} />
-                </span>
-                <span>More</span>
-              </motion.button>
-            </div>
+            <button
+              type="button"
+              className="cbm-side-item"
+              onClick={onToggleTheme}
+            >
+              <span className="cbm-side-item-inner">
+                {isDark ? <IconSun size={19} /> : <IconMoon size={19} />}
+                <span>{isDark ? 'Light Theme' : 'Dark Theme'}</span>
+              </span>
+            </button>
           </div>
-        ) : (
-          <div className="cbm-topbar-flat">{renderHeaderRow()}</div>
-        )}
+
+          <div className="cbm-side-foot">
+            <button
+              type="button"
+              className="cbm-side-member"
+              onClick={() => {
+                setProfileSubView('details');
+                onNavigate('profile');
+              }}
+            >
+              <span className="cbm-profile-drop-avatar" style={{ width: 36, height: 36 }}>
+                <IconProfile size={18} active />
+              </span>
+              <div style={{ minWidth: 0, flex: 1, textAlign: 'left' }}>
+                <div style={{ fontWeight: 700, fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {state.profile.fullName}
+                </div>
+                <div className="cbm-mono" style={{ fontSize: 11, color: 'var(--mute)' }}>
+                  {state.profile.clientNumber || 'Private Client'}
+                </div>
+              </div>
+            </button>
+            <button
+              type="button"
+              className="cbm-side-signout"
+              aria-label="Sign Out"
+              onClick={onLogout}
+              title="Sign Out"
+            >
+              <IconSignOut size={18} />
+            </button>
+          </div>
+        </aside>
+
+        <div className="cbm-shell">
+          {/* TABLET TOP NAVIGATION RAIL (768px – 1099px) */}
+          <div className="cbm-tablet-bar">
+            <button
+              type="button"
+              className="cbm-tablet-brand"
+              onClick={() => onNavigate('dashboard')}
+            >
+              <span className="cbm-side-crest" style={{ width: 30, height: 30, borderRadius: 9 }}>
+                <ValtierMonogram size={15} variant="solid" />
+              </span>
+              <span>Valtier</span>
+            </button>
+
+            <nav className="cbm-tablet-nav" aria-label="Tablet Navigation">
+              {primaryNavItems.map((tab) => (
+                <button
+                  key={tab.key}
+                  type="button"
+                  className={tab.active ? 'on' : ''}
+                  onClick={tab.onClick}
+                >
+                  {tab.icon(tab.active)}
+                  <span>{tab.label}</span>
+                </button>
+              ))}
+              <button
+                type="button"
+                className={activePage === 'accounts' ? 'on' : ''}
+                onClick={() => onNavigate('accounts')}
+              >
+                <IconVault size={18} active={activePage === 'accounts'} />
+                <span>Accounts</span>
+              </button>
+            </nav>
+          </div>
+
+          {/* TOP AREA: Deep Blue Hero on Dashboard, Compact Header on Sub-Pages */}
+          {activePage === 'dashboard' ? (
+            <div className="cbm-hero">
+              {renderHeaderRow()}
+
+              <div className="cbm-hero-grid">
+                {/* Centered on Mobile, Left-aligned Executive Block on Tablet/Desktop */}
+                <div className="cbm-bal-center">
+                  <div className="cbm-bal-label">
+                    <ValtierMonogram size={14} variant="etched" style={{ opacity: 0.9 }} />
+                    <span>
+                      {primaryAccount?.name || 'Main'} · USD
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setHideBalances((h) => !h)}
+                      aria-label={hideBalances ? 'Show balance' : 'Hide balance'}
+                      style={{
+                        color: 'rgba(255,255,255,0.88)',
+                        display: 'grid',
+                        placeItems: 'center',
+                        padding: 4,
+                      }}
+                    >
+                      {hideBalances ? <IconEyeOff size={15} /> : <IconEye size={15} />}
+                    </button>
+                  </div>
+
+                  <div className="cbm-bal-amount cbm-tnum">
+                    <AnimatedBalance amount={primaryAccount?.balance ?? 0} hidden={hideBalances} />
+                  </div>
+
+                  {primaryAccount?.status === 'Frozen' && (
+                    <div
+                      style={{
+                        maxWidth: 320,
+                        margin: '0 auto 14px',
+                        padding: '6px 12px',
+                        borderRadius: 12,
+                        background: 'rgba(197, 48, 48, 0.36)',
+                        fontSize: 12,
+                        color: '#fff',
+                      }}
+                    >
+                      Account Frozen{primaryAccount.freezeReason ? `: ${primaryAccount.freezeReason}` : ''}
+                    </div>
+                  )}
+
+                  <motion.button
+                    type="button"
+                    whileTap={{ scale: 0.96 }}
+                    className="cbm-accounts-pill"
+                    onClick={() => setShowAccountsSheet(true)}
+                  >
+                    <span>Accounts</span>
+                    <IconChevronRight size={13} style={{ opacity: 0.85 }} />
+                  </motion.button>
+                </div>
+
+                {/* 4 Circular Quick Action Buttons (Add money | Transfer | Details | More) */}
+                <div className="cbm-hero-actions">
+                  <motion.button
+                    type="button"
+                    whileTap={{ scale: 0.94 }}
+                    className="cbm-hero-act"
+                    onClick={() => {
+                      setDepositInitialTab('bank');
+                      onNavigate('deposit');
+                    }}
+                  >
+                    <span className="cbm-hero-act-circle">
+                      <IconPlus size={22} />
+                    </span>
+                    <span>Add money</span>
+                  </motion.button>
+
+                  <motion.button
+                    type="button"
+                    whileTap={{ scale: 0.94 }}
+                    className="cbm-hero-act"
+                    onClick={() => onNavigate('transfers')}
+                  >
+                    <span className="cbm-hero-act-circle">
+                      <IconTransfer size={20} />
+                    </span>
+                    <span>Transfer</span>
+                  </motion.button>
+
+                  <motion.button
+                    type="button"
+                    whileTap={{ scale: 0.94 }}
+                    className="cbm-hero-act"
+                    onClick={() => setShowDetailsModal(true)}
+                  >
+                    <span className="cbm-hero-act-circle">
+                      <IconDetails size={20} />
+                    </span>
+                    <span>Details</span>
+                  </motion.button>
+
+                  <motion.button
+                    type="button"
+                    whileTap={{ scale: 0.94 }}
+                    className="cbm-hero-act"
+                    onClick={() => setShowMoreSheet(true)}
+                  >
+                    <span className="cbm-hero-act-circle">
+                      <IconMore size={20} />
+                    </span>
+                    <span>More</span>
+                  </motion.button>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="cbm-topbar-flat">{renderHeaderRow()}</div>
+          )}
 
         {/* MAIN CONTENT */}
         <main>
@@ -2376,158 +2608,162 @@ export function MemberMobilePortal({
                 </div>
 
                 {activeCard ? (
-                  <>
-                    <MetallicVirtualCard
-                      card={activeCard}
-                      holderFallback={state.profile.fullName}
-                      revealed={showCardSecret}
-                    />
+                  <div className="cbm-cards-split">
+                    <div className="cbm-cards-left">
+                      <MetallicVirtualCard
+                        card={activeCard}
+                        holderFallback={state.profile.fullName}
+                        revealed={showCardSecret}
+                      />
 
-                    {activeCard.status === 'declined' && activeCard.declineReason && (
-                      <div
-                        style={{
-                          marginTop: 12,
-                          padding: 10,
-                          borderRadius: 12,
-                          background: 'rgba(197,48,48,.12)',
-                          color: 'var(--red)',
-                          fontSize: 12,
-                        }}
-                      >
-                        <strong>Declined:</strong> {activeCard.declineReason}
+                      {activeCard.status === 'declined' && activeCard.declineReason && (
+                        <div
+                          style={{
+                            marginTop: 12,
+                            padding: 10,
+                            borderRadius: 12,
+                            background: 'rgba(197,48,48,.12)',
+                            color: 'var(--red)',
+                            fontSize: 12,
+                          }}
+                        >
+                          <strong>Declined:</strong> {activeCard.declineReason}
+                        </div>
+                      )}
+
+                      <div className="act" style={{ marginTop: 16 }}>
+                        <button type="button" onClick={() => setShowCardDetailsModal(true)}>
+                          <span>
+                            <IconDetails size={20} active />
+                          </span>
+                          Card details
+                        </button>
+
+                        <button type="button" onClick={() => setShowStatementModal(true)}>
+                          <span>
+                            <IconDocument size={20} active />
+                          </span>
+                          Statements
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (activeCard.status !== 'approved' && activeCard.status !== 'frozen') {
+                              onToast(`Cannot change lock while card is ${activeCard.status}`);
+                              return;
+                            }
+                            onToggleFreezeCard(activeCard.id);
+                            onToast(activeCard.status === 'frozen' ? 'Card unblocked' : 'Card blocked');
+                          }}
+                        >
+                          <span>
+                            <IconShield size={20} active />
+                          </span>
+                          <em style={{ fontStyle: 'normal' }}>
+                            {activeCard.status === 'frozen' ? 'Unblock Card' : 'Block Card'}
+                          </em>
+                        </button>
                       </div>
-                    )}
-
-                    <div className="ci">
-                      <span>Card Information</span>
-                      <button
-                        type="button"
-                        aria-label="Show or hide card details"
-                        onClick={() => {
-                          if (activeCard.status !== 'approved') {
-                            onToast(`Card is currently ${activeCard.status}`);
-                            return;
-                          }
-                          setShowCardSecret((s) => !s);
-                        }}
-                      >
-                        {showCardSecret && activeCard.status === 'approved' ? (
-                          <IconEyeOff size={20} />
-                        ) : (
-                          <IconEye size={20} />
-                        )}
-                      </button>
                     </div>
 
-                    <div className="info">
-                      <div>
-                        Card Name
-                        <b>{activeCard.holderName}</b>
-                      </div>
-                      <div>
-                        Card number
-                        <b className="cbm-mono">
-                          {formatCardNumberMasked(
-                            activeCard.cardNumber,
-                            showCardSecret && activeCard.status === 'approved'
+                    <div className="cbm-cards-right">
+                      <div className="ci" style={{ marginTop: 0 }}>
+                        <span>Card Information</span>
+                        <button
+                          type="button"
+                          aria-label="Show or hide card details"
+                          onClick={() => {
+                            if (activeCard.status !== 'approved') {
+                              onToast(`Card is currently ${activeCard.status}`);
+                              return;
+                            }
+                            setShowCardSecret((s) => !s);
+                          }}
+                        >
+                          {showCardSecret && activeCard.status === 'approved' ? (
+                            <IconEyeOff size={20} />
+                          ) : (
+                            <IconEye size={20} />
                           )}
-                        </b>
+                        </button>
                       </div>
-                      <div>
-                        CVV
-                        <b className="cbm-mono">{showCardSecret && activeCard.status === 'approved' ? activeCard.cvv : '***'}</b>
-                      </div>
-                      <div>
-                        Exp date
-                        <b className="cbm-mono">{activeCard.expiry}</b>
-                      </div>
-                    </div>
 
-                    <div className="act">
-                      <button type="button" onClick={() => setShowCardDetailsModal(true)}>
-                        <span>
-                          <IconDetails size={20} active />
-                        </span>
-                        Card details
-                      </button>
-
-                      <button type="button" onClick={() => setShowStatementModal(true)}>
-                        <span>
-                          <IconDocument size={20} active />
-                        </span>
-                        Statements
-                      </button>
+                      <div className="info">
+                        <div>
+                          Card Name
+                          <b>{activeCard.holderName}</b>
+                        </div>
+                        <div>
+                          Card number
+                          <b className="cbm-mono">
+                            {formatCardNumberMasked(
+                              activeCard.cardNumber,
+                              showCardSecret && activeCard.status === 'approved'
+                            )}
+                          </b>
+                        </div>
+                        <div>
+                          CVV
+                          <b className="cbm-mono">{showCardSecret && activeCard.status === 'approved' ? activeCard.cvv : '***'}</b>
+                        </div>
+                        <div>
+                          Exp date
+                          <b className="cbm-mono">{activeCard.expiry}</b>
+                        </div>
+                      </div>
 
                       <button
                         type="button"
-                        onClick={() => {
-                          if (activeCard.status !== 'approved' && activeCard.status !== 'frozen') {
-                            onToast(`Cannot change lock while card is ${activeCard.status}`);
-                            return;
-                          }
-                          onToggleFreezeCard(activeCard.id);
-                          onToast(activeCard.status === 'frozen' ? 'Card unblocked' : 'Card blocked');
-                        }}
+                        className="all"
+                        onClick={() => setShowAllCards((v) => !v)}
                       >
-                        <span>
-                          <IconShield size={20} active />
-                        </span>
-                        <em style={{ fontStyle: 'normal' }}>
-                          {activeCard.status === 'frozen' ? 'Unblock Card' : 'Block Card'}
-                        </em>
+                        {showAllCards ? 'Hide All Cards' : `View All Cards (${state.cards.length})`}
                       </button>
-                    </div>
 
-                    <button
-                      type="button"
-                      className="all"
-                      onClick={() => setShowAllCards((v) => !v)}
-                    >
-                      {showAllCards ? 'Hide All Cards' : `View All Cards (${state.cards.length})`}
-                    </button>
-
-                    {showAllCards && (
-                      <div style={{ marginTop: 14, borderTop: '1px solid var(--ln)', paddingTop: 10 }}>
-                        {state.cards.map((c) => (
-                          <button
-                            key={c.id}
-                            type="button"
-                            className="tx"
-                            onClick={() => {
-                              setSelectedCardId(c.id);
-                              setShowCardSecret(false);
-                            }}
-                          >
-                            <div className="lg" style={{ color: 'var(--pri)' }}>
-                              <IconCard size={18} active={c.id === activeCard.id} />
-                            </div>
-                            <div className="tx-mid">
-                              <b>
-                                {c.label || `${c.network} Card`} · •••• {(c.cardNumber || '0000').slice(-4)}
-                              </b>
-                              <small>
-                                {c.network} · Limit {formatCurrency(c.dailyLimit)}
-                              </small>
-                              {c.status === 'declined' && c.declineReason && (
-                                <small style={{ color: 'var(--red)' }}>Reason: {c.declineReason}</small>
-                              )}
-                            </div>
-                            <span
-                              className={`cbm-badge ${
-                                c.status === 'approved'
-                                  ? 'ok'
-                                  : c.status === 'pending'
-                                    ? 'warn'
-                                    : 'err'
-                              }`}
+                      {showAllCards && (
+                        <div style={{ marginTop: 14, borderTop: '1px solid var(--ln)', paddingTop: 10 }}>
+                          {state.cards.map((c) => (
+                            <button
+                              key={c.id}
+                              type="button"
+                              className="tx"
+                              onClick={() => {
+                                setSelectedCardId(c.id);
+                                setShowCardSecret(false);
+                              }}
                             >
-                              {c.status}
-                            </span>
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </>
+                              <div className="lg" style={{ color: 'var(--pri)' }}>
+                                <IconCard size={18} active={c.id === activeCard.id} />
+                              </div>
+                              <div className="tx-mid">
+                                <b>
+                                  {c.label || `${c.network} Card`} · •••• {(c.cardNumber || '0000').slice(-4)}
+                                </b>
+                                <small>
+                                  {c.network} · Limit {formatCurrency(c.dailyLimit)}
+                                </small>
+                                {c.status === 'declined' && c.declineReason && (
+                                  <small style={{ color: 'var(--red)' }}>Reason: {c.declineReason}</small>
+                                )}
+                              </div>
+                              <span
+                                className={`cbm-badge ${
+                                  c.status === 'approved'
+                                    ? 'ok'
+                                    : c.status === 'pending'
+                                      ? 'warn'
+                                      : 'err'
+                                }`}
+                              >
+                                {c.status}
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
                 ) : (
                   <div style={{ textAlign: 'center', padding: '24px 10px' }}>
                     <p style={{ color: 'var(--mute)', marginBottom: 14 }}>
@@ -2773,643 +3009,507 @@ export function MemberMobilePortal({
           )}
         </main>
 
-        {/* FIXED FROSTED 5-TAB CURVED BOTTOM BAR WITH SPRING INDICATOR */}
-        <nav className="cbm-nav" aria-label="Member Portal Navigation">
-          <div className="cbm-nav-inner">
-            {[
-              {
-                key: 'home',
-                label: 'Home',
-                active: activePage === 'dashboard',
-                icon: (on: boolean) => <IconHome size={20} active={on} />,
-                onClick: () => onNavigate('dashboard'),
-              },
-              {
-                key: 'activity',
-                label: 'Activity',
-                active: isTxArea,
-                icon: (on: boolean) => <IconTrend size={20} active={on} />,
-                onClick: () => onNavigate('transaction-history'),
-              },
-              {
-                key: 'transfers',
-                label: 'Transfers',
-                active: isTransferArea,
-                icon: (on: boolean) => <IconTransfer size={20} active={on} />,
-                onClick: () => onNavigate('transfers'),
-              },
-              {
-                key: 'crypto',
-                label: 'Crypto',
-                active: isDepositPage,
-                icon: (on: boolean) => <IconCrypto size={20} active={on} />,
-                onClick: () => {
-                  setDepositInitialTab('crypto');
-                  onNavigate('deposit');
-                },
-              },
-              {
-                key: 'cards',
-                label: 'Cards',
-                active: activePage === 'cards',
-                icon: (on: boolean) => <IconCard size={20} active={on} />,
-                onClick: () => onNavigate('cards'),
-              },
-            ].map((tab) => (
-              <button
-                key={tab.key}
-                type="button"
-                className={tab.active ? 'on' : ''}
-                onClick={tab.onClick}
-              >
-                {tab.active && (
-                  <motion.span
-                    layoutId="cbmNavPill"
-                    className="cbm-nav-pill"
-                    transition={SWISS_SPRING}
-                  />
-                )}
-                <span className="cbm-nav-content">
-                  {tab.icon(tab.active)}
-                  <span>{tab.label}</span>
-                </span>
-              </button>
-            ))}
-          </div>
-        </nav>
+          {/* MOBILE-ONLY FIXED FROSTED 5-TAB CURVED BOTTOM BAR (< 768px) */}
+          <nav className="cbm-nav" aria-label="Member Portal Navigation">
+            <div className="cbm-nav-inner">
+              {primaryNavItems.map((tab) => (
+                <button
+                  key={tab.key}
+                  type="button"
+                  className={tab.active ? 'on' : ''}
+                  onClick={tab.onClick}
+                >
+                  {tab.active && (
+                    <motion.span
+                      layoutId="cbmNavPill"
+                      className="cbm-nav-pill"
+                      transition={SWISS_SPRING}
+                    />
+                  )}
+                  <span className="cbm-nav-content">
+                    {tab.icon(tab.active)}
+                    <span>{tab.label}</span>
+                  </span>
+                </button>
+              ))}
+            </div>
+          </nav>
+        </div>
       </div>
 
-      {/* ACCOUNT SWITCHER SHEET */}
-      <AnimatePresence>
-        {showAccountsSheet && (
-          <motion.div
-            className="cbm-modal-backdrop"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.18 }}
+      {/* ACCOUNT SWITCHER — Bottom Sheet on Mobile, Centered Dialog on Tablet & Desktop */}
+      <AdaptiveSheetModal
+        open={showAccountsSheet}
+        onClose={() => setShowAccountsSheet(false)}
+        ariaLabel="My Accounts"
+      >
+        <div className="cbm-modal-head">
+          <div>
+            <h3>My Accounts</h3>
+            <div style={{ fontSize: 12, color: 'var(--mute)' }}>
+              Select primary display account
+            </div>
+          </div>
+          <button
+            type="button"
+            className="cbm-back-btn"
             onClick={() => setShowAccountsSheet(false)}
+            aria-label="Close"
           >
-            <motion.div
-              className="cbm-modal-card"
-              initial={{ opacity: 0, y: 24, scale: 0.97 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 18, scale: 0.97 }}
-              transition={SWISS_SPRING}
-              onClick={(e) => e.stopPropagation()}
+            <IconClose size={16} />
+          </button>
+        </div>
+
+        {orderedAccounts.map((acc) => {
+          const isSelected = acc.id === primaryAccount?.id;
+          return (
+            <button
+              key={acc.id}
+              type="button"
+              className="cbm-tx-row"
+              onClick={() => {
+                onSelectPrimaryAccount(acc.id);
+                setShowAccountsSheet(false);
+                onToast(`Switched to ${acc.name} account`);
+              }}
             >
-              <div className="cbm-modal-head">
-                <div>
-                  <h3>My Accounts</h3>
-                  <div style={{ fontSize: 12, color: 'var(--mute)' }}>
-                    Select primary display account
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  className="cbm-back-btn"
-                  onClick={() => setShowAccountsSheet(false)}
-                >
-                  <IconClose size={16} />
-                </button>
+              <div
+                className="cbm-tx-av"
+                style={{
+                  background: isSelected ? 'var(--pri)' : 'var(--pri-soft)',
+                  color: isSelected ? '#fff' : 'var(--pri)',
+                }}
+              >
+                <IconVault size={18} active={isSelected} />
               </div>
+              <div style={{ minWidth: 0, flex: 1 }}>
+                <div style={{ fontWeight: 600, fontSize: 14 }}>
+                  {acc.name} · {acc.type}
+                </div>
+                <div className="cbm-mono" style={{ fontSize: 11.5, color: 'var(--mute)' }}>
+                  {acc.maskedNumber} · {acc.status}
+                </div>
+              </div>
+              <div className="cbm-tnum" style={{ fontWeight: 700, fontSize: 14.5 }}>
+                {formatCurrency(acc.balance)}
+              </div>
+            </button>
+          );
+        })}
 
-              {orderedAccounts.map((acc) => {
-                const isSelected = acc.id === primaryAccount?.id;
-                return (
-                  <button
-                    key={acc.id}
-                    type="button"
-                    className="cbm-tx-row"
-                    onClick={() => {
-                      onSelectPrimaryAccount(acc.id);
-                      setShowAccountsSheet(false);
-                      onToast(`Switched to ${acc.name} account`);
-                    }}
-                  >
-                    <div
-                      className="cbm-tx-av"
-                      style={{
-                        background: isSelected ? 'var(--pri)' : 'var(--pri-soft)',
-                        color: isSelected ? '#fff' : 'var(--pri)',
-                      }}
-                    >
-                      <IconVault size={18} active={isSelected} />
-                    </div>
-                    <div style={{ minWidth: 0, flex: 1 }}>
-                      <div style={{ fontWeight: 600, fontSize: 14 }}>
-                        {acc.name} · {acc.type}
-                      </div>
-                      <div className="cbm-mono" style={{ fontSize: 11.5, color: 'var(--mute)' }}>
-                        {acc.maskedNumber} · {acc.status}
-                      </div>
-                    </div>
-                    <div className="cbm-tnum" style={{ fontWeight: 700, fontSize: 14.5 }}>
-                      {formatCurrency(acc.balance)}
-                    </div>
-                  </button>
-                );
-              })}
+        <div style={{ marginTop: 14 }}>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              setShowAccountsSheet(false);
+              onNavigate('accounts');
+            }}
+          >
+            Manage or Open New Account
+          </button>
+        </div>
+      </AdaptiveSheetModal>
 
+      {/* ACCOUNT DETAILS — Bottom Sheet on Mobile, Centered Dialog on Tablet & Desktop */}
+      <AdaptiveSheetModal
+        open={showDetailsModal}
+        onClose={() => setShowDetailsModal(false)}
+        ariaLabel="Account Details"
+      >
+        <div className="cbm-modal-head">
+          <div>
+            <h3>Account Details</h3>
+            <div style={{ fontSize: 12, color: 'var(--mute)' }}>
+              {primaryAccount?.name} · {VALTIER_BANK_NAME}
+            </div>
+          </div>
+          <button
+            type="button"
+            className="cbm-back-btn"
+            onClick={() => setShowDetailsModal(false)}
+            aria-label="Close"
+          >
+            <IconClose size={16} />
+          </button>
+        </div>
+
+        {liveBankDetails.map((row) => (
+          <div key={row.label} className="cbm-row-kv">
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: 11.5, color: 'var(--mute)' }}>{row.label}</div>
+              <div className="cbm-mono" style={{ fontWeight: 600, wordBreak: 'break-word' }}>{row.value}</div>
+            </div>
+            <button
+              type="button"
+              className="cbm-copy-btn"
+              onClick={() => handleCopyDetail(row.label, row.value)}
+            >
+              {copiedField === row.label ? <IconCheck size={12} /> : <IconCopy size={12} />}
+              {copiedField === row.label ? 'Copied' : 'Copy'}
+            </button>
+          </div>
+        ))}
+      </AdaptiveSheetModal>
+
+      {/* MORE SERVICES — Bottom Sheet on Mobile, Centered Dialog on Tablet & Desktop */}
+      <AdaptiveSheetModal
+        open={showMoreSheet}
+        onClose={() => setShowMoreSheet(false)}
+        ariaLabel="More Services"
+      >
+        <div className="cbm-modal-head">
+          <h3>More Services</h3>
+          <button
+            type="button"
+            className="cbm-back-btn"
+            onClick={() => setShowMoreSheet(false)}
+            aria-label="Close"
+          >
+            <IconClose size={16} />
+          </button>
+        </div>
+
+        {[
+          {
+            icon: <IconWire size={18} />,
+            label: 'Wire Transfer',
+            sub: 'Send domestic & SWIFT wires',
+            run: () => onNavigate('wire-transfer'),
+          },
+          {
+            icon: <IconArrowUpRight size={18} />,
+            label: 'Withdraw Funds',
+            sub: 'Payout to external bank or wallet',
+            run: () => {
+              setTransferSubTab('withdraw');
+              onNavigate('transfers');
+            },
+          },
+          {
+            icon: <IconDocument size={18} />,
+            label: 'Pay Bills & Requests',
+            sub: 'Settle utility bills or request money',
+            run: () => {
+              setTransferSubTab('bills');
+              onNavigate('transfers');
+            },
+          },
+          {
+            icon: <IconCard size={18} />,
+            label: 'Virtual Cards',
+            sub: 'View card numbers, limits & block',
+            run: () => onNavigate('cards'),
+          },
+          {
+            icon: <IconShield size={18} />,
+            label: 'KYC Verification',
+            sub: `Status: ${state.kyc.status}`,
+            run: () => onNavigate('kyc'),
+          },
+          {
+            icon: <IconDownload size={18} />,
+            label: 'Account Statements',
+            sub: 'View & print combined summary',
+            run: () => setShowStatementModal(true),
+          },
+          {
+            icon: <IconHelp size={18} />,
+            label: 'Help Centre',
+            sub: 'FAQs & 24/7 support tickets',
+            run: () => onNavigate('support'),
+          },
+        ].map((item) => (
+          <button
+            key={item.label}
+            type="button"
+            className="cbm-profile-drop-item"
+            onClick={() => {
+              setShowMoreSheet(false);
+              item.run();
+            }}
+          >
+            {item.icon}
+            <div>
+              <div style={{ fontWeight: 600 }}>{item.label}</div>
+              <div style={{ fontSize: 11.5, color: 'var(--mute)' }}>{item.sub}</div>
+            </div>
+            <span className="cbm-right">
+              <IconChevronRight size={15} />
+            </span>
+          </button>
+        ))}
+      </AdaptiveSheetModal>
+
+      {/* TRANSACTION RECEIPT — Bottom Sheet on Mobile, Centered Dialog on Tablet & Desktop */}
+      <AdaptiveSheetModal
+        open={Boolean(receiptTx)}
+        onClose={() => setReceiptTx(null)}
+        ariaLabel="Transaction Receipt"
+      >
+        {receiptTx && (
+          <>
+            <div className="cbm-modal-head">
+              <div>
+                <h3>Transaction Receipt</h3>
+                <div className="cbm-mono" style={{ fontSize: 11.5, color: 'var(--mute)' }}>
+                  {receiptTx.reference || receiptTx.id}
+                </div>
+              </div>
+              <button type="button" className="cbm-back-btn" onClick={() => setReceiptTx(null)} aria-label="Close">
+                <IconClose size={16} />
+              </button>
+            </div>
+
+            <div className="cbm-row-kv">
+              <span style={{ color: 'var(--mute)' }}>Transaction ID</span>
+              <span className="cbm-mono" style={{ fontWeight: 600 }}>{receiptTx.id}</span>
+            </div>
+            <div className="cbm-row-kv">
+              <span style={{ color: 'var(--mute)' }}>Type</span>
+              <span style={{ fontWeight: 600, textTransform: 'capitalize' }}>{receiptTx.type}</span>
+            </div>
+            <div className="cbm-row-kv">
+              <span style={{ color: 'var(--mute)' }}>Amount</span>
+              <span
+                className={`cbm-tnum ${receiptTx.amount >= 0 ? 'g' : 'r'}`}
+                style={{ fontWeight: 700 }}
+              >
+                {receiptTx.amount >= 0 ? '+' : '-'}
+                {formatCurrency(Math.abs(receiptTx.amount))}
+              </span>
+            </div>
+            <div className="cbm-row-kv">
+              <span style={{ color: 'var(--mute)' }}>Status</span>
+              <span
+                className={`cbm-badge ${
+                  receiptTx.status === 'approved'
+                    ? 'ok'
+                    : receiptTx.status === 'pending'
+                      ? 'warn'
+                      : 'err'
+                }`}
+              >
+                {receiptTx.status}
+              </span>
+            </div>
+            <div className="cbm-row-kv">
+              <span style={{ color: 'var(--mute)' }}>Category</span>
+              <span style={{ fontWeight: 600 }}>{receiptTx.category}</span>
+            </div>
+            <div className="cbm-row-kv">
+              <span style={{ color: 'var(--mute)' }}>Date</span>
+              <span style={{ fontWeight: 600 }}>{receiptTx.date}</span>
+            </div>
+            <div className="cbm-row-kv">
+              <span style={{ color: 'var(--mute)' }}>Description</span>
+              <span style={{ fontWeight: 600, textAlign: 'right' }}>{receiptTx.description}</span>
+            </div>
+
+            {receiptTx.status === 'declined' && receiptTx.declineReason && (
+              <div
+                style={{
+                  marginTop: 10,
+                  padding: 10,
+                  borderRadius: 12,
+                  background: 'rgba(197,48,48,.12)',
+                  color: 'var(--red)',
+                  fontSize: 12,
+                }}
+              >
+                <strong>Decline Reason:</strong> {receiptTx.declineReason}
+              </div>
+            )}
+
+            <div style={{ marginTop: 16 }}>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => handleDownloadReceipt(receiptTx)}
+              >
+                <IconDownload size={16} /> Download Receipt
+              </button>
+            </div>
+          </>
+        )}
+      </AdaptiveSheetModal>
+
+      {/* APPLY FOR VIRTUAL CARD — Bottom Sheet on Mobile, Centered Dialog on Tablet & Desktop */}
+      <AdaptiveSheetModal
+        open={showApplyCardModal}
+        onClose={() => setShowApplyCardModal(false)}
+        ariaLabel="Apply for Virtual Card"
+      >
+        <div className="cbm-modal-head">
+          <h3>Apply for Virtual Card</h3>
+          <button
+            type="button"
+            className="cbm-back-btn"
+            onClick={() => setShowApplyCardModal(false)}
+            aria-label="Close"
+          >
+            <IconClose size={16} />
+          </button>
+        </div>
+        <form
+          onSubmit={handleApplyCardSubmit}
+          className="fm"
+          style={{ margin: 0, border: 0, padding: 0, boxShadow: 'none' }}
+        >
+          <label>Linked Account</label>
+          <select
+            value={applyCardAccountId}
+            onChange={(e) => setApplyCardAccountId(e.target.value)}
+          >
+            {orderedAccounts.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name} ({a.maskedNumber}) — {formatCurrency(a.balance)}
+              </option>
+            ))}
+          </select>
+          <label>Card Network</label>
+          <select
+            value={applyCardNetwork}
+            onChange={(e) => setApplyCardNetwork(e.target.value as 'VISA' | 'MASTERCARD')}
+          >
+            <option value="VISA">VISA Virtual</option>
+            <option value="MASTERCARD">Mastercard Virtual</option>
+          </select>
+          <label>Card Label</label>
+          <input
+            type="text"
+            required
+            value={applyCardLabel}
+            onChange={(e) => setApplyCardLabel(e.target.value)}
+          />
+          <label>Daily Spending Limit (USD)</label>
+          <input
+            type="number"
+            min="100"
+            step="100"
+            required
+            value={applyCardLimit}
+            onChange={(e) => setApplyCardLimit(e.target.value)}
+          />
+          <button type="submit" className="btn">
+            Submit Card Application
+          </button>
+        </form>
+      </AdaptiveSheetModal>
+
+      {/* CARD FULL DETAILS — Bottom Sheet on Mobile, Centered Dialog on Tablet & Desktop */}
+      <AdaptiveSheetModal
+        open={Boolean(showCardDetailsModal && activeCard)}
+        onClose={() => setShowCardDetailsModal(false)}
+        ariaLabel="Card Details"
+      >
+        {activeCard && (
+          <>
+            <div className="cbm-modal-head">
+              <h3>Card Details</h3>
+              <button
+                type="button"
+                className="cbm-back-btn"
+                onClick={() => setShowCardDetailsModal(false)}
+                aria-label="Close"
+              >
+                <IconClose size={16} />
+              </button>
+            </div>
+            <div className="cbm-row-kv">
+              <span style={{ color: 'var(--mute)' }}>Label</span>
+              <span style={{ fontWeight: 600 }}>{activeCard.label || 'Virtual Card'}</span>
+            </div>
+            <div className="cbm-row-kv">
+              <span style={{ color: 'var(--mute)' }}>Network</span>
+              <span style={{ fontWeight: 600 }}>{activeCard.network}</span>
+            </div>
+            <div className="cbm-row-kv">
+              <span style={{ color: 'var(--mute)' }}>Status</span>
+              <span
+                className={`cbm-badge ${
+                  activeCard.status === 'approved'
+                    ? 'ok'
+                    : activeCard.status === 'pending'
+                      ? 'warn'
+                      : 'err'
+                }`}
+              >
+                {activeCard.status}
+              </span>
+            </div>
+            <div className="cbm-row-kv">
+              <span style={{ color: 'var(--mute)' }}>Daily Limit</span>
+              <span className="cbm-tnum" style={{ fontWeight: 600 }}>{formatCurrency(activeCard.dailyLimit)}</span>
+            </div>
+            <div className="cbm-row-kv">
+              <span style={{ color: 'var(--mute)' }}>Linked Account</span>
+              <span className="cbm-mono" style={{ fontWeight: 600 }}>•••• {(activeCard.accountNumber || '0000').slice(-4)}</span>
+            </div>
+            {activeCard.status === 'approved' && (
               <div style={{ marginTop: 14 }}>
                 <button
                   type="button"
                   className="btn"
                   onClick={() => {
-                    setShowAccountsSheet(false);
-                    onNavigate('accounts');
+                    navigator.clipboard?.writeText(activeCard.cardNumber).catch(() => {});
+                    onToast('Card number copied');
                   }}
                 >
-                  Manage or Open New Account
+                  <IconCopy size={15} /> Copy Card Number
                 </button>
               </div>
-            </motion.div>
-          </motion.div>
+            )}
+          </>
         )}
-      </AnimatePresence>
+      </AdaptiveSheetModal>
 
-      {/* ACCOUNT DETAILS MODAL */}
-      <AnimatePresence>
-        {showDetailsModal && (
-          <motion.div
-            className="cbm-modal-backdrop"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.18 }}
-            onClick={() => setShowDetailsModal(false)}
-          >
-            <motion.div
-              className="cbm-modal-card"
-              initial={{ opacity: 0, y: 24, scale: 0.97 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 18, scale: 0.97 }}
-              transition={SWISS_SPRING}
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="cbm-modal-head">
-                <div>
-                  <h3>Account Details</h3>
-                  <div style={{ fontSize: 12, color: 'var(--mute)' }}>
-                    {primaryAccount?.name} · {VALTIER_BANK_NAME}
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  className="cbm-back-btn"
-                  onClick={() => setShowDetailsModal(false)}
-                >
-                  <IconClose size={16} />
-                </button>
-              </div>
-
-              {liveBankDetails.map((row) => (
-                <div key={row.label} className="cbm-row-kv">
-                  <div style={{ minWidth: 0 }}>
-                    <div style={{ fontSize: 11.5, color: 'var(--mute)' }}>{row.label}</div>
-                    <div className="cbm-mono" style={{ fontWeight: 600, wordBreak: 'break-word' }}>{row.value}</div>
-                  </div>
-                  <button
-                    type="button"
-                    className="cbm-copy-btn"
-                    onClick={() => handleCopyDetail(row.label, row.value)}
-                  >
-                    {copiedField === row.label ? <IconCheck size={12} /> : <IconCopy size={12} />}
-                    {copiedField === row.label ? 'Copied' : 'Copy'}
-                  </button>
-                </div>
-              ))}
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* MORE ACTIONS SHEET */}
-      <AnimatePresence>
-        {showMoreSheet && (
-          <motion.div
-            className="cbm-modal-backdrop"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.18 }}
-            onClick={() => setShowMoreSheet(false)}
-          >
-            <motion.div
-              className="cbm-modal-card"
-              initial={{ opacity: 0, y: 24, scale: 0.97 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 18, scale: 0.97 }}
-              transition={SWISS_SPRING}
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="cbm-modal-head">
-                <h3>More Services</h3>
-                <button
-                  type="button"
-                  className="cbm-back-btn"
-                  onClick={() => setShowMoreSheet(false)}
-                >
-                  <IconClose size={16} />
-                </button>
-              </div>
-
-              {[
-                {
-                  icon: <IconWire size={18} />,
-                  label: 'Wire Transfer',
-                  sub: 'Send domestic & SWIFT wires',
-                  run: () => onNavigate('wire-transfer'),
-                },
-                {
-                  icon: <IconArrowUpRight size={18} />,
-                  label: 'Withdraw Funds',
-                  sub: 'Payout to external bank or wallet',
-                  run: () => {
-                    setTransferSubTab('withdraw');
-                    onNavigate('transfers');
-                  },
-                },
-                {
-                  icon: <IconDocument size={18} />,
-                  label: 'Pay Bills & Requests',
-                  sub: 'Settle utility bills or request money',
-                  run: () => {
-                    setTransferSubTab('bills');
-                    onNavigate('transfers');
-                  },
-                },
-                {
-                  icon: <IconCard size={18} />,
-                  label: 'Virtual Cards',
-                  sub: 'View card numbers, limits & block',
-                  run: () => onNavigate('cards'),
-                },
-                {
-                  icon: <IconShield size={18} />,
-                  label: 'KYC Verification',
-                  sub: `Status: ${state.kyc.status}`,
-                  run: () => onNavigate('kyc'),
-                },
-                {
-                  icon: <IconDownload size={18} />,
-                  label: 'Account Statements',
-                  sub: 'View & print combined summary',
-                  run: () => setShowStatementModal(true),
-                },
-                {
-                  icon: <IconHelp size={18} />,
-                  label: 'Help Centre',
-                  sub: 'FAQs & 24/7 support tickets',
-                  run: () => onNavigate('support'),
-                },
-              ].map((item) => (
-                <button
-                  key={item.label}
-                  type="button"
-                  className="cbm-profile-drop-item"
-                  onClick={() => {
-                    setShowMoreSheet(false);
-                    item.run();
-                  }}
-                >
-                  {item.icon}
-                  <div>
-                    <div style={{ fontWeight: 600 }}>{item.label}</div>
-                    <div style={{ fontSize: 11.5, color: 'var(--mute)' }}>{item.sub}</div>
-                  </div>
-                  <span className="cbm-right">
-                    <IconChevronRight size={15} />
-                  </span>
-                </button>
-              ))}
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* TRANSACTION RECEIPT MODAL */}
-      <AnimatePresence>
-        {receiptTx && (
-          <motion.div
-            className="cbm-modal-backdrop"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.18 }}
-            onClick={() => setReceiptTx(null)}
-          >
-            <motion.div
-              className="cbm-modal-card"
-              initial={{ opacity: 0, y: 24, scale: 0.97 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 18, scale: 0.97 }}
-              transition={SWISS_SPRING}
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="cbm-modal-head">
-                <div>
-                  <h3>Transaction Receipt</h3>
-                  <div className="cbm-mono" style={{ fontSize: 11.5, color: 'var(--mute)' }}>
-                    {receiptTx.reference || receiptTx.id}
-                  </div>
-                </div>
-                <button type="button" className="cbm-back-btn" onClick={() => setReceiptTx(null)}>
-                  <IconClose size={16} />
-                </button>
-              </div>
-
-              <div className="cbm-row-kv">
-                <span style={{ color: 'var(--mute)' }}>Transaction ID</span>
-                <span className="cbm-mono" style={{ fontWeight: 600 }}>{receiptTx.id}</span>
-              </div>
-              <div className="cbm-row-kv">
-                <span style={{ color: 'var(--mute)' }}>Type</span>
-                <span style={{ fontWeight: 600, textTransform: 'capitalize' }}>{receiptTx.type}</span>
-              </div>
-              <div className="cbm-row-kv">
-                <span style={{ color: 'var(--mute)' }}>Amount</span>
-                <span
-                  className={`cbm-tnum ${receiptTx.amount >= 0 ? 'g' : 'r'}`}
-                  style={{ fontWeight: 700 }}
-                >
-                  {receiptTx.amount >= 0 ? '+' : '-'}
-                  {formatCurrency(Math.abs(receiptTx.amount))}
-                </span>
-              </div>
-              <div className="cbm-row-kv">
-                <span style={{ color: 'var(--mute)' }}>Status</span>
-                <span
-                  className={`cbm-badge ${
-                    receiptTx.status === 'approved'
-                      ? 'ok'
-                      : receiptTx.status === 'pending'
-                        ? 'warn'
-                        : 'err'
-                  }`}
-                >
-                  {receiptTx.status}
-                </span>
-              </div>
-              <div className="cbm-row-kv">
-                <span style={{ color: 'var(--mute)' }}>Category</span>
-                <span style={{ fontWeight: 600 }}>{receiptTx.category}</span>
-              </div>
-              <div className="cbm-row-kv">
-                <span style={{ color: 'var(--mute)' }}>Date</span>
-                <span style={{ fontWeight: 600 }}>{receiptTx.date}</span>
-              </div>
-              <div className="cbm-row-kv">
-                <span style={{ color: 'var(--mute)' }}>Description</span>
-                <span style={{ fontWeight: 600, textAlign: 'right' }}>{receiptTx.description}</span>
-              </div>
-
-              {receiptTx.status === 'declined' && receiptTx.declineReason && (
-                <div
-                  style={{
-                    marginTop: 10,
-                    padding: 10,
-                    borderRadius: 12,
-                    background: 'rgba(197,48,48,.12)',
-                    color: 'var(--red)',
-                    fontSize: 12,
-                  }}
-                >
-                  <strong>Decline Reason:</strong> {receiptTx.declineReason}
-                </div>
-              )}
-
-              <div style={{ marginTop: 16 }}>
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() => handleDownloadReceipt(receiptTx)}
-                >
-                  <IconDownload size={16} /> Download Receipt
-                </button>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* APPLY FOR VIRTUAL CARD MODAL */}
-      <AnimatePresence>
-        {showApplyCardModal && (
-          <motion.div
-            className="cbm-modal-backdrop"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.18 }}
-            onClick={() => setShowApplyCardModal(false)}
-          >
-            <motion.div
-              className="cbm-modal-card"
-              initial={{ opacity: 0, y: 24, scale: 0.97 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 18, scale: 0.97 }}
-              transition={SWISS_SPRING}
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="cbm-modal-head">
-                <h3>Apply for Virtual Card</h3>
-                <button
-                  type="button"
-                  className="cbm-back-btn"
-                  onClick={() => setShowApplyCardModal(false)}
-                >
-                  <IconClose size={16} />
-                </button>
-              </div>
-              <form
-                onSubmit={handleApplyCardSubmit}
-                className="fm"
-                style={{ margin: 0, border: 0, padding: 0, boxShadow: 'none' }}
-              >
-                <label>Linked Account</label>
-                <select
-                  value={applyCardAccountId}
-                  onChange={(e) => setApplyCardAccountId(e.target.value)}
-                >
-                  {orderedAccounts.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.name} ({a.maskedNumber}) — {formatCurrency(a.balance)}
-                    </option>
-                  ))}
-                </select>
-                <label>Card Network</label>
-                <select
-                  value={applyCardNetwork}
-                  onChange={(e) => setApplyCardNetwork(e.target.value as 'VISA' | 'MASTERCARD')}
-                >
-                  <option value="VISA">VISA Virtual</option>
-                  <option value="MASTERCARD">Mastercard Virtual</option>
-                </select>
-                <label>Card Label</label>
-                <input
-                  type="text"
-                  required
-                  value={applyCardLabel}
-                  onChange={(e) => setApplyCardLabel(e.target.value)}
-                />
-                <label>Daily Spending Limit (USD)</label>
-                <input
-                  type="number"
-                  min="100"
-                  step="100"
-                  required
-                  value={applyCardLimit}
-                  onChange={(e) => setApplyCardLimit(e.target.value)}
-                />
-                <button type="submit" className="btn">
-                  Submit Card Application
-                </button>
-              </form>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* CARD FULL DETAILS MODAL */}
-      <AnimatePresence>
-        {showCardDetailsModal && activeCard && (
-          <motion.div
-            className="cbm-modal-backdrop"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.18 }}
-            onClick={() => setShowCardDetailsModal(false)}
-          >
-            <motion.div
-              className="cbm-modal-card"
-              initial={{ opacity: 0, y: 24, scale: 0.97 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 18, scale: 0.97 }}
-              transition={SWISS_SPRING}
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="cbm-modal-head">
-                <h3>Card Details</h3>
-                <button
-                  type="button"
-                  className="cbm-back-btn"
-                  onClick={() => setShowCardDetailsModal(false)}
-                >
-                  <IconClose size={16} />
-                </button>
-              </div>
-              <div className="cbm-row-kv">
-                <span style={{ color: 'var(--mute)' }}>Label</span>
-                <span style={{ fontWeight: 600 }}>{activeCard.label || 'Virtual Card'}</span>
-              </div>
-              <div className="cbm-row-kv">
-                <span style={{ color: 'var(--mute)' }}>Network</span>
-                <span style={{ fontWeight: 600 }}>{activeCard.network}</span>
-              </div>
-              <div className="cbm-row-kv">
-                <span style={{ color: 'var(--mute)' }}>Status</span>
-                <span
-                  className={`cbm-badge ${
-                    activeCard.status === 'approved'
-                      ? 'ok'
-                      : activeCard.status === 'pending'
-                        ? 'warn'
-                        : 'err'
-                  }`}
-                >
-                  {activeCard.status}
-                </span>
-              </div>
-              <div className="cbm-row-kv">
-                <span style={{ color: 'var(--mute)' }}>Daily Limit</span>
-                <span className="cbm-tnum" style={{ fontWeight: 600 }}>{formatCurrency(activeCard.dailyLimit)}</span>
-              </div>
-              <div className="cbm-row-kv">
-                <span style={{ color: 'var(--mute)' }}>Linked Account</span>
-                <span className="cbm-mono" style={{ fontWeight: 600 }}>•••• {(activeCard.accountNumber || '0000').slice(-4)}</span>
-              </div>
-              {activeCard.status === 'approved' && (
-                <div style={{ marginTop: 14 }}>
-                  <button
-                    type="button"
-                    className="btn"
-                    onClick={() => {
-                      navigator.clipboard?.writeText(activeCard.cardNumber).catch(() => {});
-                      onToast('Card number copied');
-                    }}
-                  >
-                    <IconCopy size={15} /> Copy Card Number
-                  </button>
-                </div>
-              )}
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* ACCOUNT STATEMENT SUMMARY MODAL */}
-      <AnimatePresence>
-        {showStatementModal && (
-          <motion.div
-            className="cbm-modal-backdrop"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.18 }}
+      {/* ACCOUNT STATEMENT SUMMARY — Bottom Sheet on Mobile, Centered Dialog on Tablet & Desktop */}
+      <AdaptiveSheetModal
+        open={showStatementModal}
+        onClose={() => setShowStatementModal(false)}
+        ariaLabel="Account Statement Summary"
+      >
+        <div className="cbm-modal-head">
+          <div>
+            <h3>Account Statement Summary</h3>
+            <div style={{ fontSize: 11.5, color: 'var(--mute)' }}>
+              {VALTIER_BANK_NAME} · Client {state.profile.clientNumber}
+            </div>
+          </div>
+          <button
+            type="button"
+            className="cbm-back-btn"
             onClick={() => setShowStatementModal(false)}
+            aria-label="Close"
           >
-            <motion.div
-              className="cbm-modal-card"
-              initial={{ opacity: 0, y: 24, scale: 0.97 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 18, scale: 0.97 }}
-              transition={SWISS_SPRING}
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="cbm-modal-head">
-                <div>
-                  <h3>Account Statement Summary</h3>
-                  <div style={{ fontSize: 11.5, color: 'var(--mute)' }}>
-                    {VALTIER_BANK_NAME} · Client {state.profile.clientNumber}
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  className="cbm-back-btn"
-                  onClick={() => setShowStatementModal(false)}
-                >
-                  <IconClose size={16} />
-                </button>
-              </div>
-              {orderedAccounts.map((acc) => (
-                <div key={acc.id} className="cbm-row-kv">
-                  <div>
-                    <div style={{ fontWeight: 600 }}>{acc.name} Account</div>
-                    <div className="cbm-mono" style={{ fontSize: 11.5, color: 'var(--mute)' }}>{acc.maskedNumber}</div>
-                  </div>
-                  <div className="cbm-tnum" style={{ fontWeight: 700 }}>
-                    {formatCurrency(acc.balance)}
-                  </div>
-                </div>
-              ))}
-              <div className="cbm-row-kv" style={{ fontWeight: 700, fontSize: 15 }}>
-                <span>Combined Balance</span>
-                <span className="cbm-tnum">{formatCurrency(combinedBalance)}</span>
-              </div>
-              <div style={{ marginTop: 14, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                <button type="button" className="btn-sec" onClick={() => window.print()}>
-                  Print Statement
-                </button>
-                <button type="button" className="btn" onClick={() => setShowStatementModal(false)}>
-                  Done
-                </button>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+            <IconClose size={16} />
+          </button>
+        </div>
+        {orderedAccounts.map((acc) => (
+          <div key={acc.id} className="cbm-row-kv">
+            <div>
+              <div style={{ fontWeight: 600 }}>{acc.name} Account</div>
+              <div className="cbm-mono" style={{ fontSize: 11.5, color: 'var(--mute)' }}>{acc.maskedNumber}</div>
+            </div>
+            <div className="cbm-tnum" style={{ fontWeight: 700 }}>
+              {formatCurrency(acc.balance)}
+            </div>
+          </div>
+        ))}
+        <div className="cbm-row-kv" style={{ fontWeight: 700, fontSize: 15 }}>
+          <span>Combined Balance</span>
+          <span className="cbm-tnum">{formatCurrency(combinedBalance)}</span>
+        </div>
+        <div style={{ marginTop: 14, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+          <button type="button" className="btn-sec" onClick={() => window.print()}>
+            Print Statement
+          </button>
+          <button type="button" className="btn" onClick={() => setShowStatementModal(false)}>
+            Done
+          </button>
+        </div>
+      </AdaptiveSheetModal>
     </div>
     </MotionConfig>
   );
