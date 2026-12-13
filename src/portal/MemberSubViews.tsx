@@ -590,3 +590,692 @@ export function MobileDepositPanel({
     </div>
   );
 }
+/* -------------------------------------------------------------------------- */
+/* 3. KYC VERIFICATION SUB-VIEW                                               */
+/* -------------------------------------------------------------------------- */
+export function MobileKycSubView({
+  kyc,
+  profile,
+  onBack,
+  onUpdateKyc,
+}: {
+  kyc: KycInfo;
+  profile: MemberProfile;
+  onBack: () => void;
+  onUpdateKyc: (payload: { kyc: Partial<KycInfo>; profile: Partial<MemberProfile> }) => void;
+}) {
+  const [fullName, setFullName] = useState(profile.fullName);
+  const [dob, setDob] = useState(profile.dateOfBirth || '');
+  const [country, setCountry] = useState(profile.country || 'United States');
+  const [addressLine1, setAddressLine1] = useState(profile.addressLine1 || '');
+  const [ssn, setSsn] = useState(kyc.ssn || '');
+  const [frontFile, setFrontFile] = useState(kyc.frontFileName || '');
+  const [backFile, setBackFile] = useState(kyc.backFileName || '');
+
+  const handleSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    onUpdateKyc({
+      profile: {
+        fullName: fullName.trim() || profile.fullName,
+        dateOfBirth: dob,
+        country: country.trim() || profile.country,
+        addressLine1: addressLine1.trim(),
+      },
+      kyc: {
+        status: 'Pending Review',
+        ssn: ssn.trim(),
+        frontFileName: frontFile || 'id-front.pdf',
+        backFileName: backFile || 'id-back.pdf',
+      },
+    });
+  };
+
+  return (
+    <section className="scr">
+      <div className="cbm-back-row">
+        <button type="button" className="cbm-back-btn" onClick={onBack} aria-label="Back">
+          <ArrowLeft size={18} />
+        </button>
+        <h1>KYC Verification</h1>
+      </div>
+
+      <div className="cw">
+        <div className="rh">
+          <span>Verification Status</span>
+          <span
+            className={`cbm-badge ${
+              kyc.status === 'Approved'
+                ? 'ok'
+                : kyc.status === 'Pending Review'
+                  ? 'warn'
+                  : 'pri'
+            }`}
+          >
+            {kyc.status}
+          </span>
+        </div>
+        <p style={{ fontSize: 12.5, color: 'var(--mute)', margin: 0 }}>
+          Verify your identity to unlock higher transfer limits, international wire transfers, and virtual card issuance.
+        </p>
+      </div>
+
+      <form className="fm" onSubmit={handleSubmit}>
+        <label>Legal Full Name</label>
+        <input type="text" required value={fullName} onChange={(e) => setFullName(e.target.value)} />
+        <label>Date of Birth</label>
+        <input type="date" required value={dob} onChange={(e) => setDob(e.target.value)} />
+        <label>Country of Residence</label>
+        <input type="text" required value={country} onChange={(e) => setCountry(e.target.value)} />
+        <label>Residential Address</label>
+        <input
+          type="text"
+          required
+          value={addressLine1}
+          onChange={(e) => setAddressLine1(e.target.value)}
+        />
+        <label>SSN / National Tax ID</label>
+        <input
+          type="text"
+          required
+          placeholder="XXX-XX-XXXX or National ID"
+          value={ssn}
+          onChange={(e) => setSsn(e.target.value)}
+        />
+        <label>ID Document (Front)</label>
+        <input
+          type="file"
+          accept="image/*,.pdf"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (file) setFrontFile(file.name);
+          }}
+        />
+        {frontFile && (
+          <div className="est">
+            Front: <b>{frontFile}</b>
+          </div>
+        )}
+        <label>ID Document (Back)</label>
+        <input
+          type="file"
+          accept="image/*,.pdf"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (file) setBackFile(file.name);
+          }}
+        />
+        {backFile && (
+          <div className="est">
+            Back: <b>{backFile}</b>
+          </div>
+        )}
+        <button type="submit" className="btn">
+          <ShieldCheck size={16} /> Submit Verification
+        </button>
+      </form>
+    </section>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* 4. NOTIFICATIONS SUB-VIEW                                                  */
+/* -------------------------------------------------------------------------- */
+export function MobileNotificationsSubView({
+  notifications,
+  onBack,
+  onMarkRead,
+  onMarkAllRead,
+}: {
+  notifications: PortalNotification[];
+  onBack: () => void;
+  onMarkRead: (id: string) => void;
+  onMarkAllRead: () => void;
+}) {
+  const unread = notifications.filter((n) => !n.read).length;
+
+  return (
+    <section className="scr">
+      <div className="cbm-back-row">
+        <button type="button" className="cbm-back-btn" onClick={onBack} aria-label="Back">
+          <ArrowLeft size={18} />
+        </button>
+        <h1>Notifications</h1>
+      </div>
+
+      <div className="sh" style={{ paddingTop: 10 }}>
+        <b style={{ fontSize: 14, color: 'var(--mute)' }}>
+          {unread} unread {unread === 1 ? 'alert' : 'alerts'}
+        </b>
+        {unread > 0 && (
+          <button type="button" onClick={onMarkAllRead}>
+            <CheckCheck size={14} style={{ display: 'inline', verticalAlign: '-2px', marginRight: 4 }} />
+            Mark all read
+          </button>
+        )}
+      </div>
+
+      <div className="tl">
+        {notifications.length === 0 ? (
+          <div style={{ padding: '28px 10px', textAlign: 'center', color: 'var(--mute)' }}>
+            <Bell size={24} style={{ margin: '0 auto 8px', opacity: 0.45 }} />
+            <div>You have no notifications yet.</div>
+          </div>
+        ) : (
+          notifications.map((n) => (
+            <div key={n.id} className="tx" style={{ alignItems: 'flex-start' }}>
+              <div
+                className="lg"
+                style={{
+                  color: n.read ? 'var(--mute)' : 'var(--pri)',
+                }}
+              >
+                {n.read ? <CheckCheck size={18} /> : <Bell size={18} />}
+              </div>
+              <div className="tx-mid">
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                  <b style={{ whiteSpace: 'normal' }}>{n.title}</b>
+                  {!n.read && <span className="cbm-badge pri">New</span>}
+                </div>
+                <div style={{ fontSize: 12.5, color: 'var(--sub)', marginTop: 3, wordBreak: 'break-word' }}>
+                  {n.message}
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 6 }}>
+                  <small>{n.date}</small>
+                  {!n.read && (
+                    <button
+                      type="button"
+                      className="cbm-copy-btn"
+                      onClick={() => onMarkRead(n.id)}
+                    >
+                      <Check size={12} /> Mark Read
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+    </section>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* 5. HELP CENTER & SUPPORT SUB-VIEW                                          */
+/* -------------------------------------------------------------------------- */
+const HELP_FAQS = [
+  {
+    q: 'Why is my deposit or withdrawal showing as Pending?',
+    a: 'All external deposits, withdrawals, wire transfers, and new card applications go through standard settlement and compliance review before posting to your available balance.',
+  },
+  {
+    q: 'How do I find my account number, IBAN, and SWIFT code?',
+    a: 'Open Transfer → Deposit or Profile → My Accounts to view and copy your live Valtier account number, ABA routing number, IBAN, and SWIFT/BIC.',
+  },
+  {
+    q: 'How do I set or change my 4-digit Wire Transfer PIN?',
+    a: 'Go to Profile → Profile & Security to set or update your 4-digit Transfer PIN used to authorize outgoing wire transfers.',
+  },
+  {
+    q: 'What should I do if my account is frozen or I suspect fraud?',
+    a: 'Submit an Urgent support case below or call our 24/7 Private Client Security Desk immediately. You can also freeze your virtual card directly from the Cards tab.',
+  },
+];
+
+export function MobileHelpCenterSubView({
+  profile,
+  tickets,
+  onBack,
+  onNavigate,
+  onSubmitTicket,
+}: {
+  profile: MemberProfile;
+  tickets: SupportTicket[];
+  onBack: () => void;
+  onNavigate: (page: PageId) => void;
+  onSubmitTicket: (payload: {
+    name: string;
+    email: string;
+    phone: string;
+    category: string;
+    priority: 'Normal' | 'Urgent';
+    subject: string;
+    message: string;
+  }) => string;
+}) {
+  const [query, setQuery] = useState('');
+  const [openFaq, setOpenFaq] = useState<number | null>(0);
+  const [category, setCategory] = useState('Account & Transfers');
+  const [priority, setPriority] = useState<'Normal' | 'Urgent'>('Normal');
+  const [subject, setSubject] = useState('');
+  const [message, setMessage] = useState('');
+  const [submittedId, setSubmittedId] = useState<string | null>(null);
+
+  const filteredFaqs = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return HELP_FAQS;
+    return HELP_FAQS.filter(
+      (item) => item.q.toLowerCase().includes(q) || item.a.toLowerCase().includes(q)
+    );
+  }, [query]);
+
+  const handleSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!subject.trim() || !message.trim()) return;
+    const id = onSubmitTicket({
+      name: profile.fullName,
+      email: profile.email,
+      phone: profile.phone || '',
+      category,
+      priority,
+      subject: subject.trim(),
+      message: message.trim(),
+    });
+    setSubmittedId(id);
+    setSubject('');
+    setMessage('');
+  };
+
+  return (
+    <section className="scr">
+      <div className="cbm-back-row">
+        <button type="button" className="cbm-back-btn" onClick={onBack} aria-label="Back">
+          <ArrowLeft size={18} />
+        </button>
+        <h1>Help Centre</h1>
+      </div>
+
+      {/* Quick Contact & Urgent Actions */}
+      <div className="cw">
+        <div className="rh">
+          <span>24/7 Client Concierge</span>
+          <Headphones size={18} color="var(--pri)" />
+        </div>
+        <div className="info" style={{ marginBottom: 12 }}>
+          <div>
+            <span>24/7 Hotline</span>
+            <b>+1 (800) 555-0194</b>
+          </div>
+          <div>
+            <span>Concierge Email</span>
+            <b>support@valtierfg.com</b>
+          </div>
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+          <button type="button" className="btn-sec" onClick={() => onNavigate('cards')}>
+            <Lock size={14} /> Freeze Card
+          </button>
+          <button
+            type="button"
+            className="btn-sec"
+            onClick={() => onNavigate('pending-transactions')}
+          >
+            <FileText size={14} /> Pending Items
+          </button>
+        </div>
+      </div>
+
+      {/* Searchable FAQs */}
+      <div className="fm">
+        <label>Search Help Topics</label>
+        <div style={{ position: 'relative' }}>
+          <Search
+            size={15}
+            style={{ position: 'absolute', left: 12, top: 14, color: 'var(--mute)' }}
+          />
+          <input
+            type="text"
+            placeholder="Search transfers, cards, PIN, deposits..."
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            style={{ paddingLeft: 36, marginBottom: 8 }}
+          />
+        </div>
+
+        <div>
+          {filteredFaqs.map((item, idx) => (
+            <div key={item.q} style={{ borderBottom: '1px solid var(--ln)', padding: '10px 0' }}>
+              <button
+                type="button"
+                onClick={() => setOpenFaq(openFaq === idx ? null : idx)}
+                style={{
+                  width: '100%',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: 8,
+                  textAlign: 'left',
+                  fontWeight: 600,
+                  fontSize: 13.5,
+                }}
+              >
+                <span>{item.q}</span>
+                <ChevronDown
+                  size={16}
+                  style={{
+                    flex: 'none',
+                    transform: openFaq === idx ? 'rotate(180deg)' : 'none',
+                    transition: '0.2s',
+                  }}
+                />
+              </button>
+              {openFaq === idx && (
+                <p style={{ fontSize: 12.5, color: 'var(--sub)', marginTop: 8 }}>{item.a}</p>
+              )}
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Submit Support Case */}
+      <form className="fm" onSubmit={handleSubmit}>
+        <div className="rh">
+          <span>Open a Support Case</span>
+          <Mail size={16} color="var(--pri)" />
+        </div>
+        {submittedId && (
+          <div
+            style={{
+              marginBottom: 12,
+              padding: 10,
+              borderRadius: 12,
+              background: 'rgba(47,191,113,.14)',
+              color: 'var(--green)',
+              fontSize: 12.5,
+              fontWeight: 600,
+            }}
+          >
+            Case {submittedId} created and routed to our team.
+          </div>
+        )}
+        <label>Category</label>
+        <select value={category} onChange={(e) => setCategory(e.target.value)}>
+          <option>Account &amp; Transfers</option>
+          <option>Deposits &amp; Crypto</option>
+          <option>Virtual Cards</option>
+          <option>Account Security / Fraud</option>
+          <option>KYC &amp; Limits</option>
+        </select>
+        <label>Priority</label>
+        <select
+          value={priority}
+          onChange={(e) => setPriority(e.target.value as 'Normal' | 'Urgent')}
+        >
+          <option value="Normal">Normal</option>
+          <option value="Urgent">Urgent</option>
+        </select>
+        <label>Subject</label>
+        <input
+          type="text"
+          required
+          placeholder="Briefly describe your request"
+          value={subject}
+          onChange={(e) => setSubject(e.target.value)}
+        />
+        <label>Message</label>
+        <textarea
+          rows={3}
+          required
+          placeholder="Include any transaction ID or details..."
+          value={message}
+          onChange={(e) => setMessage(e.target.value)}
+        />
+        <button type="submit" className="btn">
+          Submit Support Case
+        </button>
+      </form>
+
+      {tickets.length > 0 && (
+        <div className="tl" style={{ marginTop: 16 }}>
+          <div className="dh">My Support Cases ({tickets.length})</div>
+          {tickets.map((t) => (
+            <div key={t.id} className="tx">
+              <div className="tx-mid">
+                <b>{t.subject}</b>
+                <small>
+                  {t.id} · {t.category} · {t.createdAt}
+                </small>
+              </div>
+              <span className={`cbm-badge ${t.status === 'Resolved' ? 'ok' : 'warn'}`}>
+                {t.status}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* 6. PROFILE DETAILS, SECURITY (PIN + PASSWORD) & PREFERENCES SUB-VIEW       */
+/* -------------------------------------------------------------------------- */
+export function MobileProfileSecuritySubView({
+  profile,
+  language,
+  isDark,
+  mode,
+  onBack,
+  onUpdateProfile,
+  onUpdatePassword,
+  onLanguageChange,
+  onToggleTheme,
+  onNavigate,
+  onToast,
+}: {
+  profile: MemberProfile;
+  language: string;
+  isDark: boolean;
+  mode: 'details' | 'preferences';
+  onBack: () => void;
+  onUpdateProfile: (updates: Partial<MemberProfile>) => void;
+  onUpdatePassword?: (newPassword: string) => Promise<string | null>;
+  onLanguageChange: (lang: string) => void;
+  onToggleTheme: () => void;
+  onNavigate: (page: PageId) => void;
+  onToast: (msg: string) => void;
+}) {
+  const [fullName, setFullName] = useState(profile.fullName);
+  const [phone, setPhone] = useState(profile.phone || '');
+  const [addressLine1, setAddressLine1] = useState(profile.addressLine1 || '');
+
+  const [newPin, setNewPin] = useState('');
+  const [confirmPin, setConfirmPin] = useState('');
+  const [pinError, setPinError] = useState<string | null>(null);
+
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [pwError, setPwError] = useState<string | null>(null);
+  const [pwSaving, setPwSaving] = useState(false);
+
+  const handleProfileSave = (e: FormEvent) => {
+    e.preventDefault();
+    onUpdateProfile({
+      fullName: fullName.trim() || profile.fullName,
+      phone: phone.trim(),
+      addressLine1: addressLine1.trim(),
+    });
+    onToast('Profile details saved');
+  };
+
+  const handlePinSave = (e: FormEvent) => {
+    e.preventDefault();
+    if (!/^\d{4}$/.test(newPin)) {
+      setPinError('Transfer PIN must be exactly 4 digits.');
+      return;
+    }
+    if (newPin !== confirmPin) {
+      setPinError('PIN confirmation does not match.');
+      return;
+    }
+    setPinError(null);
+    onUpdateProfile({ transferPin: newPin });
+    setNewPin('');
+    setConfirmPin('');
+    onToast('Wire Transfer PIN updated');
+  };
+
+  const handlePasswordSave = async (e: FormEvent) => {
+    e.preventDefault();
+    if (newPassword.length < 6) {
+      setPwError('Password must be at least 6 characters.');
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPwError('Passwords do not match.');
+      return;
+    }
+    setPwError(null);
+    if (!onUpdatePassword) {
+      onToast('Password updated');
+      setNewPassword('');
+      setConfirmPassword('');
+      return;
+    }
+    setPwSaving(true);
+    const err = await onUpdatePassword(newPassword);
+    setPwSaving(false);
+    if (err) {
+      setPwError(err);
+    } else {
+      setNewPassword('');
+      setConfirmPassword('');
+      onToast('Account password updated');
+    }
+  };
+
+  return (
+    <section className="scr">
+      <div className="cbm-back-row">
+        <button type="button" className="cbm-back-btn" onClick={onBack} aria-label="Back">
+          <ArrowLeft size={18} />
+        </button>
+        <h1>{mode === 'details' ? 'Profile & Security' : 'Settings & Preferences'}</h1>
+      </div>
+
+      {mode === 'details' ? (
+        <>
+          <form className="fm" onSubmit={handleProfileSave}>
+            <div className="rh">
+              <span>Personal Information</span>
+              <User size={16} color="var(--pri)" />
+            </div>
+            <label>Client Number</label>
+            <input type="text" value={profile.clientNumber || 'C-482910'} disabled />
+            <label>Email Address</label>
+            <input type="email" value={profile.email} disabled />
+            <label>Full Name</label>
+            <input type="text" required value={fullName} onChange={(e) => setFullName(e.target.value)} />
+            <label>Phone Number</label>
+            <input
+              type="tel"
+              placeholder="+1 (555) 010-2030"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+            />
+            <label>Residential Address</label>
+            <input
+              type="text"
+              placeholder="Street, City, Country"
+              value={addressLine1}
+              onChange={(e) => setAddressLine1(e.target.value)}
+            />
+            <button type="submit" className="btn">
+              Save Profile
+            </button>
+          </form>
+
+          <form className="fm" onSubmit={handlePinSave}>
+            <div className="rh">
+              <span>Wire Transfer PIN</span>
+              <KeyRound size={16} color="var(--pri)" />
+            </div>
+            <div className="est">
+              Current status:{' '}
+              <b>{profile.transferPin ? '4-Digit PIN Configured' : 'Using default PIN (1234)'}</b>
+            </div>
+            <label>New 4-Digit PIN</label>
+            <input
+              type="password"
+              inputMode="numeric"
+              maxLength={4}
+              placeholder="••••"
+              value={newPin}
+              onChange={(e) => setNewPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
+            />
+            <label>Confirm 4-Digit PIN</label>
+            <input
+              type="password"
+              inputMode="numeric"
+              maxLength={4}
+              placeholder="••••"
+              value={confirmPin}
+              onChange={(e) => setConfirmPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
+            />
+            {pinError && (
+              <div className="est r" style={{ color: 'var(--red)' }}>
+                {pinError}
+              </div>
+            )}
+            <button type="submit" className="btn">
+              Update Transfer PIN
+            </button>
+          </form>
+
+          <form className="fm" onSubmit={handlePasswordSave}>
+            <div className="rh">
+              <span>Change Login Password</span>
+              <Lock size={16} color="var(--pri)" />
+            </div>
+            <label>New Password</label>
+            <input
+              type="password"
+              placeholder="Minimum 6 characters"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+            />
+            <label>Confirm New Password</label>
+            <input
+              type="password"
+              placeholder="Re-enter password"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+            />
+            {pwError && (
+              <div className="est r" style={{ color: 'var(--red)' }}>
+                {pwError}
+              </div>
+            )}
+            <button type="submit" className="btn" disabled={pwSaving}>
+              {pwSaving ? 'Updating...' : 'Update Password'}
+            </button>
+          </form>
+        </>
+      ) : (
+        <div className="fm">
+          <div className="rh">
+            <span>Display &amp; Regional</span>
+            <Phone size={16} color="var(--pri)" />
+          </div>
+          <label>Preferred Language</label>
+          <select value={language} onChange={(e) => onLanguageChange(e.target.value)}>
+            {LANGUAGES.map((l) => (
+              <option key={l.value} value={l.value}>
+                {l.flag} {l.label}
+              </option>
+            ))}
+          </select>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 6 }}>
+            <button type="button" className="btn-sec" onClick={onToggleTheme}>
+              Switch to {isDark ? 'Light' : 'Dark'} Theme
+            </button>
+            <button type="button" className="btn-sec" onClick={() => onNavigate('home')}>
+              <Home size={15} /> Return to Website Home (Session Stays Active)
+            </button>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
