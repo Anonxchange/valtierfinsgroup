@@ -313,6 +313,113 @@
   margin-bottom: 6px;
 }
 
+/* Swiss 4-Segment KYC Progress Strip inside Profile Dropdown */
+.cbm-root .cbm-kyc-prog-strip {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 9px 10px 11px;
+  margin-bottom: 6px;
+  border-radius: 12px;
+  text-align: left;
+  background: var(--pan);
+  border: 1px solid var(--ln);
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.cbm-root .cbm-kyc-prog-strip:hover {
+  border-color: var(--ln-strong);
+}
+
+.cbm-root .cbm-kyc-prog-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cbm-root .cbm-kyc-prog-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink);
+  letter-spacing: -0.01em;
+}
+
+.cbm-root .cbm-kyc-prog-pct {
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.cbm-root .cbm-kyc-prog-pct.is-ok {
+  color: var(--green);
+}
+
+.cbm-root .cbm-kyc-prog-pct.is-warn {
+  color: #b47310;
+}
+
+.cbm-root .cbm-kyc-prog-pct.is-pri {
+  color: var(--pri);
+}
+
+.cbm-root .cbm-kyc-prog-track {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  width: 100%;
+}
+
+.cbm-root .cbm-kyc-prog-seg {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--ln-strong);
+  overflow: hidden;
+  display: block;
+}
+
+.cbm-root .cbm-kyc-prog-fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 999px;
+  transform-origin: left center;
+  transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.cbm-root .cbm-kyc-prog-fill.is-ok {
+  background: var(--green);
+}
+
+.cbm-root .cbm-kyc-prog-fill.is-warn {
+  background: #c88416;
+}
+
+.cbm-root .cbm-kyc-prog-fill.is-pri {
+  background: var(--pri);
+}
+
+.cbm-root .cbm-kyc-prog-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--mute);
+}
+
+.cbm-root .cbm-kyc-prog-foot span {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cbm-root .cbm-kyc-prog-foot svg {
+  flex: none;
+  opacity: 0.7;
+}
+
 .cbm-root .cbm-profile-drop-avatar {
   width: 42px;
   height: 42px;

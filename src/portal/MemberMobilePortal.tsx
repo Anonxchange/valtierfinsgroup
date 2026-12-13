@@ -459,6 +459,56 @@ export function MemberMobilePortal({
   );
   const pendingCount = pendingTransactions.length;
 
+  /* Live Swiss 4-step KYC verification progress */
+  const kycProgress = useMemo(() => {
+    const hasPersonal = Boolean(
+      state.profile.fullName?.trim() &&
+        state.profile.dateOfBirth?.trim() &&
+        state.profile.addressLine1?.trim() &&
+        state.profile.country?.trim()
+    );
+    const hasTaxId = Boolean(state.kyc.ssn?.trim());
+    const hasFront = Boolean(state.kyc.frontFileName?.trim());
+    const hasBack = Boolean(state.kyc.backFileName?.trim());
+    const hasDocs = hasFront && hasBack;
+    const isApproved = state.kyc.status === 'Approved';
+
+    if (isApproved) {
+      return {
+        percent: 100,
+        completedSteps: 4,
+        segments: [1, 1, 1, 1],
+        tone: 'ok' as const,
+        statusLabel: 'Verified',
+        nextHint: 'Full transfer & card limits active',
+      };
+    }
+
+    const docFill = hasDocs ? 1 : hasFront || hasBack ? 0.5 : 0;
+    const segments = [hasPersonal ? 1 : 0, hasTaxId ? 1 : 0, docFill, 0];
+    const completedSteps = (hasPersonal ? 1 : 0) + (hasTaxId ? 1 : 0) + (hasDocs ? 1 : 0);
+    const percent = Math.round(((segments[0] + segments[1] + segments[2] + segments[3]) / 4) * 100);
+
+    let nextHint = 'Awaiting compliance review';
+    if (!hasPersonal) nextHint = 'Next: Personal & address details';
+    else if (!hasTaxId) nextHint = 'Next: Add SSN or Tax ID';
+    else if (!hasFront && !hasBack) nextHint = 'Next: Upload front & back ID';
+    else if (!hasFront) nextHint = 'Next: Upload front ID document';
+    else if (!hasBack) nextHint = 'Next: Upload back ID document';
+
+    const tone: 'warn' | 'pri' =
+      completedSteps === 3 && state.kyc.status === 'Pending Review' ? 'warn' : 'pri';
+
+    return {
+      percent,
+      completedSteps,
+      segments,
+      tone,
+      statusLabel: state.kyc.status,
+      nextHint,
+    };
+  }, [state.profile, state.kyc]);
+
   const recentPreview = useMemo(() => state.transactions.slice(0, 3), [state.transactions]);
 
   const filteredTransactions = useMemo(() => {
@@ -1166,6 +1216,46 @@ export function MemberMobilePortal({
                 <IconClose size={14} />
               </button>
             </div>
+
+            {/* Swiss 4-Segment KYC Verification Progress Strip */}
+            <button
+              type="button"
+              className="cbm-kyc-prog-strip"
+              onClick={() => {
+                setProfileMenuOpen(false);
+                onNavigate('kyc');
+              }}
+              aria-label={`KYC Verification ${kycProgress.percent}% complete`}
+            >
+              <div className="cbm-kyc-prog-top">
+                <span className="cbm-kyc-prog-title">KYC Verification</span>
+                <span className={`cbm-kyc-prog-pct cbm-tnum is-${kycProgress.tone}`}>
+                  {kycProgress.percent}%
+                </span>
+              </div>
+              <div
+                className="cbm-kyc-prog-track"
+                role="progressbar"
+                aria-valuenow={kycProgress.percent}
+                aria-valuemin={0}
+                aria-valuemax={100}
+              >
+                {kycProgress.segments.map((fill, idx) => (
+                  <span key={idx} className="cbm-kyc-prog-seg">
+                    <span
+                      className={`cbm-kyc-prog-fill is-${kycProgress.tone}`}
+                      style={{ transform: `scaleX(${fill})` }}
+                    />
+                  </span>
+                ))}
+              </div>
+              <div className="cbm-kyc-prog-foot">
+                <span>
+                  {kycProgress.completedSteps}/4 · {kycProgress.nextHint}
+                </span>
+                <IconChevronRight size={13} />
+              </div>
+            </button>
 
             <button
               type="button"
