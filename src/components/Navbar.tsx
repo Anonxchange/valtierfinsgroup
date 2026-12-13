@@ -40,7 +40,6 @@ export function Navbar({
   isDark,
   language,
   isAuthenticated = false,
-  isAdmin = false,
   memberName,
   onToggleTheme,
   onLanguageChange,
@@ -367,23 +366,6 @@ export function Navbar({
 
               {isAuthenticated ? (
                 <>
-                  {isAdmin && (
-                    <a
-                      className="relative px-4 py-2.5 text-primary-600 dark:text-primary-400 hover:text-primary-700 dark:hover:text-primary-300 font-semibold transition-all duration-300 group"
-                      href="/admin"
-                      onClick={(e) => {
-                        e.preventDefault();
-                        handleNav('admin');
-                      }}
-                    >
-                      <span className="relative z-10 flex items-center">
-                        <i className="fa-solid fa-shield-alt mr-2" />
-                        Admin
-                      </span>
-                      <div className="absolute inset-0 bg-gradient-to-r from-primary-50 to-primary-100 dark:from-primary-900/30 dark:to-primary-800/30 rounded-xl scale-0 group-hover:scale-100 transition-transform duration-300" />
-                    </a>
-                  )}
-
                   <a
                     className="relative px-6 py-2.5 bg-gradient-to-r from-primary-600 via-primary-500 to-primary-600 hover:from-primary-700 hover:via-primary-600 hover:to-primary-700 text-white font-semibold rounded-2xl transition-all duration-300 shadow-lg shadow-primary-600/25 hover:shadow-xl hover:shadow-primary-600/40 hover:-translate-y-0.5 group overflow-hidden"
                     href="/dashboard"
@@ -576,19 +558,6 @@ export function Navbar({
                 <i className="fa-solid fa-headset ic" style={{ color: '#10b981' }} />
                 Help Center
               </a>
-              {isAdmin && (
-                <a
-                  className="vi"
-                  href="/admin"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    handleNav('admin');
-                  }}
-                >
-                  <i className="fa-solid fa-shield-alt ic" style={{ color: '#7c3aed' }} />
-                  Admin Control Center
-                </a>
-              )}
             </>
           )}
           <div className="lang">

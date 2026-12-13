@@ -22,9 +22,9 @@
   overflow-x: clip;
   background: var(--bg);
   color: var(--ink);
-  font-family: "Plus Jakarta Sans", "Exo 2", "Segoe UI", system-ui, sans-serif;
-  font-size: 14px;
-  line-height: 1.44;
+  font-family: Inter, "Inter Fallback", ui-sans-serif, system-ui, sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
 }
@@ -258,7 +258,7 @@
   outline: none;
   padding: 0;
   margin: 0;
-  font-size: 13.5px;
+  font-size: 15px;
   color: inherit;
 }
 
@@ -331,7 +331,7 @@
   gap: 11px;
   padding: 10px 10px;
   border-radius: 12px;
-  font-size: 13.5px;
+  font-size: 15px;
   font-weight: 500;
   color: var(--ink);
   text-align: left;
@@ -354,7 +354,7 @@
   align-items: center;
   gap: 6px;
   color: var(--mute);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 /* Hero Centered Balance Block */
@@ -367,7 +367,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 13.5px;
+  font-size: 15px;
   font-weight: 500;
   letter-spacing: 0.01em;
   color: rgba(255, 255, 255, 0.88);
@@ -407,7 +407,7 @@
   border: 1px solid rgba(255, 255, 255, 0.26);
   box-shadow: var(--glass-rim), 0 6px 18px rgba(6, 18, 66, 0.18);
   color: #ffffff;
-  font-size: 13.5px;
+  font-size: 15px;
   font-weight: 600;
   backdrop-filter: blur(14px);
   transition: background-color 0.16s ease;
@@ -433,7 +433,7 @@
   align-items: center;
   gap: 8px;
   color: #ffffff;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
   letter-spacing: 0.005em;
   background: transparent;
@@ -564,16 +564,16 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 9.5px;
+  font-size: 10.5px;
   font-weight: 700;
   letter-spacing: 0.1em;
   color: #1b3888;
-  margin-bottom: 4px;
+  margin-bottom: 3px;
 }
 
 .cbm-root .cbm-px b {
   display: block;
-  font-size: 14.5px;
+  font-size: 15.5px;
   font-weight: 700;
   line-height: 1.24;
   letter-spacing: -0.015em;
@@ -582,17 +582,17 @@
 
 .cbm-root .cbm-px small {
   display: block;
-  font-size: 11.5px;
-  line-height: 1.36;
-  margin-top: 3px;
+  font-size: 12.5px;
+  line-height: 1.35;
+  margin-top: 2px;
   color: #475569;
 }
 
 .cbm-root .cbm-px em {
   display: inline-block;
-  margin-top: 7px;
+  margin-top: 6px;
   font-style: normal;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
   letter-spacing: -0.01em;
 }
@@ -646,7 +646,7 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  font-size: 12px;
+  font-size: 13.5px;
   font-weight: 600;
   color: var(--mute);
   margin-bottom: 6px;
@@ -674,7 +674,7 @@
   display: grid;
   place-items: center;
   font-weight: 700;
-  font-size: 14.5px;
+  font-size: 15.5px;
   position: relative;
   flex: none;
 }
@@ -698,7 +698,7 @@
   width: 100%;
   text-align: center;
   padding: 10px 0 2px;
-  font-size: 13.5px;
+  font-size: 15px;
   font-weight: 600;
   color: var(--pri);
   background: transparent;
@@ -706,7 +706,7 @@
 
 /* Widgets 2x2 Grid */
 .cbm-root .cbm-sec-title {
-  font-size: 16px;
+  font-size: 18px;
   font-weight: 700;
   color: var(--ink);
   margin: 4px 2px -2px;
@@ -735,13 +735,13 @@
 }
 
 .cbm-root .cbm-widget-kicker {
-  font-size: 12px;
+  font-size: 13.5px;
   font-weight: 500;
   color: var(--mute);
 }
 
 .cbm-root .cbm-widget-val {
-  font-size: 19.5px;
+  font-size: 21px;
   font-weight: 700;
   letter-spacing: -0.45px;
   margin-top: 3px;
@@ -749,7 +749,7 @@
 }
 
 .cbm-root .cbm-widget-delta {
-  font-size: 11.5px;
+  font-size: 13px;
   font-weight: 600;
   margin-top: 2px;
   white-space: nowrap;
@@ -771,10 +771,10 @@
 }
 
 .cbm-root .cbm-widget-link {
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 600;
   color: var(--pri);
-  padding: 2px 6px;
+  padding: 2px 7px;
   border-radius: 6px;
   background: var(--pri-soft);
   flex: none;
@@ -944,7 +944,7 @@
 /* SUB-SCREENS, FORMS, CARDS, MODALS (COMPATIBLE WITH MemberSubViews.tsx)     */
 /* -------------------------------------------------------------------------- */
 .cbm-root h1 {
-  font-size: 22px;
+  font-size: 24px;
   font-weight: 700;
   padding: 10px 16px 4px;
   letter-spacing: -0.02em;
@@ -965,14 +965,14 @@
 }
 
 .cbm-root .sh b {
-  font-size: 15.5px;
+  font-size: 17px;
   font-weight: 700;
 }
 
 .cbm-root .sh a,
 .cbm-root .sh button {
   color: var(--pri);
-  font-size: 13px;
+  font-size: 14.5px;
   font-weight: 600;
   text-decoration: none;
 }
@@ -987,7 +987,7 @@
 }
 
 .cbm-root .dh {
-  font-size: 12px;
+  font-size: 13.5px;
   font-weight: 600;
   color: var(--mute);
   padding: 12px 0 4px;
@@ -1026,9 +1026,9 @@
 
 .cbm-root .tx b {
   display: block;
-  font-size: 14px;
+  font-size: 15.5px;
   font-weight: 600;
-  line-height: 1.25;
+  line-height: 1.3;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1036,7 +1036,7 @@
 
 .cbm-root .tx small {
   display: block;
-  font-size: 11.5px;
+  font-size: 13px;
   color: var(--mute);
   margin-top: 2px;
 }
@@ -1044,7 +1044,7 @@
 .cbm-root .tx .a {
   margin-left: auto;
   font-weight: 700;
-  font-size: 14px;
+  font-size: 15.5px;
   white-space: nowrap;
   text-align: right;
   flex: none;
@@ -1352,7 +1352,7 @@
 }
 
 .cbm-root .fm label {
-  font-size: 12px;
+  font-size: 13.5px;
   font-weight: 500;
   color: var(--mute);
   display: block;
@@ -1367,7 +1367,7 @@
   background: var(--pan);
   border-radius: 12px;
   padding: 12px 13px;
-  font-size: 14.5px;
+  font-size: 16px;
   margin-bottom: 14px;
   outline: none;
 }
@@ -1385,7 +1385,7 @@
   border-radius: 12px;
   padding: 13px 16px;
   font-weight: 600;
-  font-size: 14px;
+  font-size: 15.5px;
   box-shadow: 0 6px 16px rgba(23, 46, 120, 0.24);
   display: inline-flex;
   align-items: center;
@@ -1406,7 +1406,7 @@
   border-radius: 12px;
   padding: 11px 14px;
   font-weight: 600;
-  font-size: 13px;
+  font-size: 14.5px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1414,7 +1414,7 @@
 }
 
 .cbm-root .est {
-  font-size: 12px;
+  font-size: 13.5px;
   color: var(--mute);
   margin-bottom: 14px;
 }
@@ -1439,7 +1439,7 @@
 .cbm-root .flt button {
   border-radius: 10px;
   padding: 8px 15px;
-  font-size: 12.5px;
+  font-size: 14px;
   background: var(--card);
   border: 1px solid var(--ln);
   color: var(--mute);
@@ -1461,7 +1461,7 @@
   gap: 12px;
   padding: 14px 0;
   border-bottom: 1px solid var(--ln);
-  font-size: 14px;
+  font-size: 15.5px;
   font-weight: 500;
   width: 100%;
   text-align: left;
@@ -1493,8 +1493,8 @@
   display: inline-flex;
   align-items: center;
   border-radius: 6px;
-  padding: 2px 7px;
-  font-size: 11px;
+  padding: 2px 8px;
+  font-size: 12px;
   font-weight: 600;
   text-transform: capitalize;
   white-space: nowrap;
@@ -1529,7 +1529,7 @@
 
 .cbm-root .cbm-back-row h1 {
   padding: 0;
-  font-size: 20px;
+  font-size: 22px;
 }
 
 .cbm-root .cbm-back-btn {
@@ -1631,7 +1631,7 @@
 }
 
 .cbm-root .cbm-modal-head h3 {
-  font-size: 16.5px;
+  font-size: 18px;
   font-weight: 700;
   margin: 0;
 }
@@ -1643,7 +1643,7 @@
   gap: 10px;
   padding: 10px 0;
   border-bottom: 1px solid var(--ln);
-  font-size: 13px;
+  font-size: 14.5px;
 }
 
 .cbm-root .cbm-row-kv:last-child {
@@ -1655,7 +1655,7 @@
   border-radius: 8px;
   background: var(--pri-soft);
   color: var(--pri);
-  font-size: 11.5px;
+  font-size: 13px;
   font-weight: 600;
   display: inline-flex;
   align-items: center;
@@ -1701,7 +1701,7 @@
   align-items: center;
   justify-content: center;
   min-height: 48px;
-  font-size: 10.5px;
+  font-size: 11.5px;
   font-weight: 600;
   color: var(--mute);
   border-radius: 13px;
@@ -1799,7 +1799,7 @@
     gap: 7px;
     padding: 8px 13px;
     border-radius: 11px;
-    font-size: 13px;
+    font-size: 14.5px;
     font-weight: 600;
     color: var(--mute);
     white-space: nowrap;
@@ -1951,7 +1951,7 @@
 
   /* Clean Full-Width Sub-Screen Alignment on Tablet & Desktop */
   .cbm-root h1 {
-    font-size: 24px;
+    font-size: 28px;
     padding: 8px 0 6px;
   }
 
@@ -2028,7 +2028,7 @@
   }
 
   .cbm-root .cbm-side-title {
-    font-size: 16.5px;
+    font-size: 18px;
     font-weight: 800;
     letter-spacing: -0.025em;
     color: var(--ink);
@@ -2036,7 +2036,7 @@
   }
 
   .cbm-root .cbm-side-sub {
-    font-size: 9.5px;
+    font-size: 10px;
     font-weight: 700;
     letter-spacing: 0.14em;
     color: var(--mute);
@@ -2044,7 +2044,7 @@
   }
 
   .cbm-root .cbm-side-section-label {
-    font-size: 10.5px;
+    font-size: 11.5px;
     font-weight: 700;
     letter-spacing: 0.1em;
     text-transform: uppercase;
@@ -2063,7 +2063,7 @@
     width: 100%;
     border-radius: 12px;
     padding: 10px 12px;
-    font-size: 13.5px;
+    font-size: 15px;
     font-weight: 600;
     color: var(--sub);
     text-align: left;
