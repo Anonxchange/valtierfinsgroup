@@ -1363,6 +1363,7 @@ export function MobileProfileSecuritySubView({
     }
   };
 
+  const [currentPin, setCurrentPin] = useState('');
   const [newPin, setNewPin] = useState('');
   const [confirmPin, setConfirmPin] = useState('');
   const [pinError, setPinError] = useState<string | null>(null);
@@ -1384,8 +1385,17 @@ export function MobileProfileSecuritySubView({
 
   const handlePinSave = (e: FormEvent) => {
     e.preventDefault();
+    const expectedCurrent = profile.transferPin || '1234';
+    if (currentPin.trim() !== expectedCurrent) {
+      setPinError('Current 4-digit PIN is incorrect.');
+      return;
+    }
     if (!/^\d{4}$/.test(newPin)) {
-      setPinError('Transfer PIN must be exactly 4 digits.');
+      setPinError('New Transfer PIN must be exactly 4 digits.');
+      return;
+    }
+    if (newPin === expectedCurrent) {
+      setPinError('New PIN must be different from your current PIN.');
       return;
     }
     if (newPin !== confirmPin) {
@@ -1394,9 +1404,10 @@ export function MobileProfileSecuritySubView({
     }
     setPinError(null);
     onUpdateProfile({ transferPin: newPin });
+    setCurrentPin('');
     setNewPin('');
     setConfirmPin('');
-    onToast('Wire Transfer PIN updated');
+    onToast('Transaction Authorization PIN updated');
   };
 
   const handlePasswordSave = async (e: FormEvent) => {
@@ -1534,18 +1545,33 @@ export function MobileProfileSecuritySubView({
 
           <form className="fm" onSubmit={handlePinSave}>
             <div className="rh">
-              <span>Wire Transfer PIN</span>
+              <span>Transaction Authorization PIN</span>
               <IconKey size={17} color="var(--pri)" active />
             </div>
             <div className="est">
-              Current status:{' '}
-              <b>{profile.transferPin ? '4-Digit PIN Configured' : 'Using default PIN (1234)'}</b>
+              Used to authorize Send, Withdraw, Wire, Bill Pay &amp; Card Reveal:{' '}
+              <b>
+                {profile.transferPin && profile.transferPin !== '1234'
+                  ? 'Custom 4-Digit PIN Active'
+                  : 'Default PIN (1234) — update recommended'}
+              </b>
             </div>
+            <label>Current 4-Digit PIN</label>
+            <input
+              type="password"
+              inputMode="numeric"
+              maxLength={4}
+              required
+              placeholder="••••"
+              value={currentPin}
+              onChange={(e) => setCurrentPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
+            />
             <label>New 4-Digit PIN</label>
             <input
               type="password"
               inputMode="numeric"
               maxLength={4}
+              required
               placeholder="••••"
               value={newPin}
               onChange={(e) => setNewPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
@@ -1555,6 +1581,7 @@ export function MobileProfileSecuritySubView({
               type="password"
               inputMode="numeric"
               maxLength={4}
+              required
               placeholder="••••"
               value={confirmPin}
               onChange={(e) => setConfirmPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
@@ -1565,7 +1592,7 @@ export function MobileProfileSecuritySubView({
               </div>
             )}
             <button type="submit" className="btn">
-              Update Transfer PIN
+              Update Authorization PIN
             </button>
           </form>
 

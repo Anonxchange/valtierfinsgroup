@@ -37,6 +37,20 @@ import {
 } from './SwissPortalCraft';
 import { SwissExpenseAnalytics } from './SwissExpenseAnalytics';
 import {
+  ConfirmedTransferReceipt,
+  LOCKOUT_MS,
+  MAX_PIN_ATTEMPTS,
+  PinAuthRequest,
+  SavedBeneficiary,
+  SwissConfirmationSheet,
+  SwissPinAuthModal,
+  SwissSessionLockOverlay,
+  exportAccountStatement,
+  exportTransactionsCsv,
+  loadSavedBeneficiaries,
+  saveSavedBeneficiaries,
+} from './SwissSecurityModals';
+import {
   IconArrowDown,
   IconArrowDownLeft,
   IconArrowUp,
@@ -58,6 +72,7 @@ import {
   IconHelp,
   IconHome,
   IconLink,
+  IconLock,
   IconMoon,
   IconMore,
   IconPlus,
@@ -301,7 +316,6 @@ export function MemberMobilePortal({
   const [wireEmail, setWireEmail] = useState('');
   const [wireAmount, setWireAmount] = useState('');
   const [wireNote, setWireNote] = useState('');
-  const [wirePin, setWirePin] = useState('');
   const [wireError, setWireError] = useState<string | null>(null);
 
   /* Withdrawal form state */
@@ -319,6 +333,87 @@ export function MemberMobilePortal({
   const [reqEmail, setReqEmail] = useState('');
   const [reqAmount, setReqAmount] = useState('');
   const [reqNote, setReqNote] = useState('');
+
+  /* Swiss PIN Authorization, Confirmation Receipt, Beneficiaries & Session Lock */
+  const [pinRequest, setPinRequest] = useState<PinAuthRequest | null>(null);
+  const [pinFailedAttempts, setPinFailedAttempts] = useState(0);
+  const [pinLockedUntil, setPinLockedUntil] = useState<number | null>(null);
+  const [confirmedReceipt, setConfirmedReceipt] = useState<ConfirmedTransferReceipt | null>(null);
+  const [sessionLocked, setSessionLocked] = useState(false);
+  const [saveSendBeneficiary, setSaveSendBeneficiary] = useState(false);
+  const [saveWireBeneficiary, setSaveWireBeneficiary] = useState(false);
+
+  const beneficiaryStorageKey =
+    state.profile.clientNumber || state.profile.email || 'member';
+  const [beneficiaries, setBeneficiaries] = useState<SavedBeneficiary[]>(() =>
+    loadSavedBeneficiaries(beneficiaryStorageKey)
+  );
+
+  useEffect(() => {
+    setBeneficiaries(loadSavedBeneficiaries(beneficiaryStorageKey));
+  }, [beneficiaryStorageKey]);
+
+  const recordPinFailure = () => {
+    setPinFailedAttempts((prev) => {
+      const base = pinLockedUntil && pinLockedUntil <= Date.now() ? 0 : prev;
+      const next = base + 1;
+      if (next >= MAX_PIN_ATTEMPTS) {
+        setPinLockedUntil(Date.now() + LOCKOUT_MS);
+        return 0;
+      }
+      return next;
+    });
+  };
+
+  const clearPinFailures = () => {
+    setPinFailedAttempts(0);
+    setPinLockedUntil(null);
+  };
+
+  const saveBeneficiaryItem = (item: Omit<SavedBeneficiary, 'id'>) => {
+    setBeneficiaries((prev) => {
+      const exists = prev.find(
+        (b) =>
+          b.kind === item.kind &&
+          b.accountNumber.toLowerCase() === item.accountNumber.toLowerCase()
+      );
+      const next: SavedBeneficiary[] = exists
+        ? prev.map((b) => (b.id === exists.id ? { ...b, ...item } : b))
+        : [{ ...item, id: `bene-${Date.now()}` }, ...prev].slice(0, 12);
+      saveSavedBeneficiaries(beneficiaryStorageKey, next);
+      return next;
+    });
+  };
+
+  const removeBeneficiaryItem = (id: string) => {
+    setBeneficiaries((prev) => {
+      const next = prev.filter((b) => b.id !== id);
+      saveSavedBeneficiaries(beneficiaryStorageKey, next);
+      return next;
+    });
+  };
+
+  /* Auto-lock session after 5 minutes of inactivity */
+  useEffect(() => {
+    if (sessionLocked) return;
+    const INACTIVITY_LOCK_MS = 5 * 60 * 1000;
+    let timer = window.setTimeout(() => setSessionLocked(true), INACTIVITY_LOCK_MS);
+    const resetTimer = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => setSessionLocked(true), INACTIVITY_LOCK_MS);
+    };
+    const events: Array<keyof WindowEventMap> = [
+      'pointerdown',
+      'keydown',
+      'touchstart',
+      'scroll',
+    ];
+    events.forEach((ev) => window.addEventListener(ev, resetTimer, { passive: true }));
+    return () => {
+      window.clearTimeout(timer);
+      events.forEach((ev) => window.removeEventListener(ev, resetTimer));
+    };
+  }, [sessionLocked]);
 
   /* Close dropdowns on outside click/tap */
   useEffect(() => {
@@ -746,6 +841,110 @@ export function MemberMobilePortal({
     onToast('Receipt downloaded');
   };
 
+  const UNVERIFIED_KYC_SINGLE_CAP = 2500;
+  const expectedTransferPin = state.profile.transferPin || '1234';
+  const isDefaultTransferPin = expectedTransferPin === '1234';
+  const dailyLimitValue = Number(state.dailyLimit) > 0 ? Number(state.dailyLimit) : 50000;
+
+  const todayOutgoingTotal = useMemo(() => {
+    const todayKey = new Date().toISOString().slice(0, 10);
+    const todayLabel = new Date().toLocaleDateString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+    });
+    return (state.transactions ?? [])
+      .filter(
+        (t) =>
+          t.amount < 0 &&
+          t.status !== 'declined' &&
+          (t.date.startsWith(todayKey) ||
+            t.dateShort === todayLabel ||
+            t.date.includes(todayLabel))
+      )
+      .reduce((sum, t) => sum + Math.abs(t.amount), 0);
+  }, [state.transactions]);
+
+  const remainingDailyAllowance = Math.max(0, dailyLimitValue - todayOutgoingTotal);
+  const dailyLimitPercent = Math.min(
+    100,
+    Math.round((todayOutgoingTotal / dailyLimitValue) * 100)
+  );
+
+  const transferBeneficiaries = useMemo(
+    () => beneficiaries.filter((b) => b.kind === 'transfer'),
+    [beneficiaries]
+  );
+  const wireBeneficiaries = useMemo(
+    () => beneficiaries.filter((b) => b.kind === 'wire'),
+    [beneficiaries]
+  );
+
+  const precheckOutgoing = (
+    amount: number,
+    kind: 'internal' | 'local' | 'international' | 'withdrawal' | 'wire' | 'bill'
+  ): string | null => {
+    if (!selectedSourceAccount) return 'Select a valid source account.';
+    if (selectedSourceAccount.status === 'Frozen') {
+      return `${selectedSourceAccount.name} account is currently frozen.`;
+    }
+    if (selectedSourceAccount.balance < amount) {
+      return `Insufficient funds in ${selectedSourceAccount.name} (${formatCurrency(selectedSourceAccount.balance)} available).`;
+    }
+    if (kind === 'internal') return null;
+
+    if (todayOutgoingTotal + amount > dailyLimitValue) {
+      return `Exceeds your daily transfer limit of ${formatCurrency(dailyLimitValue)}. Remaining today: ${formatCurrency(remainingDailyAllowance)}.`;
+    }
+    const kycApproved = state.kyc.status === 'Approved';
+    if (!kycApproved && (kind === 'international' || kind === 'wire')) {
+      return 'Complete KYC verification to authorize international transfers and SWIFT wires.';
+    }
+    if (!kycApproved && amount > UNVERIFIED_KYC_SINGLE_CAP) {
+      return `Unverified accounts are limited to ${formatCurrency(UNVERIFIED_KYC_SINGLE_CAP)} per external transaction. Complete KYC verification to unlock full limits.`;
+    }
+    return null;
+  };
+
+  const makeReceiptMeta = (prefix: string) => ({
+    reference: `${prefix}-${Date.now().toString().slice(-8)}`,
+    timestamp: new Date().toLocaleString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+    }),
+  });
+
+  const handleDownloadConfirmedReceipt = (r: ConfirmedTransferReceipt) => {
+    const content = [
+      'VALTIER FINANCIAL GROUP — AUTHORIZED TRANSACTION RECEIPT',
+      '========================================================',
+      `Reference      : ${r.reference}`,
+      `Transaction    : ${r.title}`,
+      `Status         : ${r.statusLabel}`,
+      `Amount         : ${formatCurrency(r.amount)}`,
+      `From Account   : ${r.fromAccount}`,
+      `Recipient      : ${r.recipient}`,
+      `Category       : ${r.category}`,
+      ...(r.note ? [`Memo           : ${r.note}`] : []),
+      `Timestamp      : ${r.timestamp}`,
+      '========================================================',
+      `${VALTIER_BANK_NAME} · ${VALTIER_BANK_ADDRESS}`,
+    ].join('\n');
+    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `valtier-receipt-${r.reference.replace(/[^a-zA-Z0-9_-]/g, '')}.txt`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    onToast('Confirmation receipt downloaded');
+  };
+
   const handleSendSubmit = (e: FormEvent) => {
     e.preventDefault();
     const numeric = Number(sendAmount);
@@ -753,28 +952,70 @@ export function MemberMobilePortal({
       setTransferError('Enter an amount greater than 0.');
       return;
     }
+    const sourceLabel = selectedSourceAccount
+      ? `${selectedSourceAccount.name} (${selectedSourceAccount.maskedNumber})`
+      : 'Primary Account';
+
     if (sendMode === 'internal') {
       if (!targetAccountId || targetAccountId === sourceAccountId) {
         setTransferError('Choose a different destination account.');
         return;
       }
-      const err = onExecuteTransfer({
-        mode: 'internal',
-        sourceAccountId,
-        targetAccountId,
-        amount: numeric,
-        description: sendNote.trim() || 'Internal Account Transfer',
-        category: 'Transfer',
-      });
-      if (err) {
-        setTransferError(err);
+      const targetAcc = state.accounts.find((a) => a.id === targetAccountId);
+      if (targetAcc?.status === 'Frozen') {
+        setTransferError(`${targetAcc.name} account is currently frozen.`);
+        return;
+      }
+      const preErr = precheckOutgoing(numeric, 'internal');
+      if (preErr) {
+        setTransferError(preErr);
         return;
       }
       setTransferError(null);
-      setSendAmount('');
-      setSendNote('');
-      onToast(`Transferred ${formatCurrency(numeric)}`);
-      onNavigate('transaction-history');
+      const targetLabel = targetAcc
+        ? `${targetAcc.name} (${targetAcc.maskedNumber})`
+        : 'Destination Account';
+      const noteValue = sendNote.trim();
+      setPinRequest({
+        title: 'Authorize Internal Transfer',
+        subtitle: 'Instant movement between your Valtier accounts',
+        amount: numeric,
+        rows: [
+          { label: 'From Account', value: sourceLabel },
+          { label: 'To Account', value: targetLabel },
+          ...(noteValue ? [{ label: 'Memo', value: noteValue }] : []),
+        ],
+        confirmLabel: 'Authorize Transfer',
+        onAuthorized: () => {
+          const err = onExecuteTransfer({
+            mode: 'internal',
+            sourceAccountId,
+            targetAccountId,
+            amount: numeric,
+            description: noteValue || 'Internal Account Transfer',
+            category: 'Transfer',
+          });
+          if (err) {
+            setTransferError(err);
+            return;
+          }
+          setTransferError(null);
+          setSendAmount('');
+          setSendNote('');
+          const meta = makeReceiptMeta('VLT-INT');
+          setConfirmedReceipt({
+            title: 'Internal Account Transfer',
+            statusLabel: 'Completed Instantly',
+            amount: numeric,
+            reference: meta.reference,
+            timestamp: meta.timestamp,
+            fromAccount: sourceLabel,
+            recipient: targetLabel,
+            category: 'Internal Transfer',
+            note: noteValue || undefined,
+          });
+        },
+      });
       return;
     }
 
@@ -786,35 +1027,87 @@ export function MemberMobilePortal({
       setTransferError('Enter a valid recipient account number or IBAN.');
       return;
     }
-    const err = onExecuteTransfer({
-      mode: sendMode,
-      sourceAccountId,
-      recipientName: recipientName.trim(),
-      bankName:
-        recipientBank.trim() ||
-        (sendMode === 'international' ? 'International Bank' : 'External Bank'),
-      amount: numeric,
-      description: sendNote.trim() || `Transfer to ${recipientName.trim()}`,
-      category: 'Transfer',
-    });
-    if (err) {
-      setTransferError(err);
+    const preErr = precheckOutgoing(numeric, sendMode);
+    if (preErr) {
+      setTransferError(preErr);
       return;
     }
     setTransferError(null);
-    setRecipientName('');
-    setRecipientAccount('');
-    setRecipientBank('');
-    setSendAmount('');
-    setSendNote('');
-    onToast(`Transfer of ${formatCurrency(numeric)} submitted (Pending)`);
-    onNavigate('transaction-history');
+    const trimmedName = recipientName.trim();
+    const trimmedAcct = recipientAccount.trim();
+    const trimmedBank =
+      recipientBank.trim() ||
+      (sendMode === 'international' ? 'International Bank' : 'External Bank');
+    const noteValue = sendNote.trim();
+    const shouldSaveBene = saveSendBeneficiary;
+    const modeSnapshot = sendMode;
+
+    setPinRequest({
+      title:
+        modeSnapshot === 'international'
+          ? 'Authorize International Transfer'
+          : 'Authorize Bank Transfer',
+      subtitle: 'Verify recipient details and enter your 4-digit PIN',
+      amount: numeric,
+      rows: [
+        { label: 'From Account', value: sourceLabel },
+        { label: 'Recipient', value: trimmedName },
+        { label: 'Bank', value: trimmedBank },
+        { label: 'Account / IBAN', value: trimmedAcct, mono: true },
+        ...(noteValue ? [{ label: 'Memo', value: noteValue }] : []),
+      ],
+      confirmLabel: 'Authorize Transfer',
+      onAuthorized: () => {
+        const err = onExecuteTransfer({
+          mode: modeSnapshot,
+          sourceAccountId,
+          recipientName: trimmedName,
+          bankName: trimmedBank,
+          amount: numeric,
+          description: noteValue || `Transfer to ${trimmedName}`,
+          category: 'Transfer',
+        });
+        if (err) {
+          setTransferError(err);
+          return;
+        }
+        if (shouldSaveBene) {
+          saveBeneficiaryItem({
+            name: trimmedName,
+            bankName: trimmedBank,
+            accountNumber: trimmedAcct,
+            kind: 'transfer',
+          });
+        }
+        setTransferError(null);
+        setRecipientName('');
+        setRecipientAccount('');
+        setRecipientBank('');
+        setSendAmount('');
+        setSendNote('');
+        setSaveSendBeneficiary(false);
+        const meta = makeReceiptMeta(modeSnapshot === 'international' ? 'VLT-INTL' : 'VLT-TRF');
+        setConfirmedReceipt({
+          title:
+            modeSnapshot === 'international'
+              ? `International Transfer to ${trimmedName}`
+              : `Bank Transfer to ${trimmedName}`,
+          statusLabel: 'Authorized · Pending Settlement',
+          amount: numeric,
+          reference: meta.reference,
+          timestamp: meta.timestamp,
+          fromAccount: sourceLabel,
+          recipient: `${trimmedName} (${trimmedBank})`,
+          category: modeSnapshot === 'international' ? 'International Transfer' : 'Local Transfer',
+          note: noteValue || undefined,
+        });
+      },
+    });
   };
 
   const handleWireSubmit = (e: FormEvent) => {
     e.preventDefault();
     const numeric = Number(wireAmount);
-    const expectedPin = state.profile.transferPin || '1234';
     if (!wireBank.trim() || !wireAccount.trim()) {
       setWireError('Enter recipient bank name and account/IBAN.');
       return;
@@ -823,38 +1116,86 @@ export function MemberMobilePortal({
       setWireError('Enter a wire amount greater than 0.');
       return;
     }
-    if (wirePin.trim() !== expectedPin) {
-      setWireError(
-        'Invalid 4-digit Transfer PIN. Manage your PIN in Profile → Profile & Security.'
-      );
-      return;
-    }
-    const err = onCreateWireTransfer({
-      accountId: sourceAccountId,
-      recipientAccount: wireAccount.trim(),
-      recipientEmail: wireEmail.trim(),
-      bankName: wireBank.trim(),
-      bankAddress: wireBankAddress.trim() || 'International Wire',
-      sortCode: wireSortCode.trim() || VALTIER_SWIFT,
-      amount: numeric,
-      description: wireNote.trim() || `Wire to ${wireBank.trim()}`,
-      category: 'Wire Transfer',
-      authorized: true,
-    });
-    if (err) {
-      setWireError(err);
+    const preErr = precheckOutgoing(numeric, 'wire');
+    if (preErr) {
+      setWireError(preErr);
       return;
     }
     setWireError(null);
-    setWireBank('');
-    setWireBankAddress('');
-    setWireSortCode('');
-    setWireAccount('');
-    setWireEmail('');
-    setWireAmount('');
-    setWireNote('');
-    setWirePin('');
-    onNavigate('transaction-history');
+    const sourceLabel = selectedSourceAccount
+      ? `${selectedSourceAccount.name} (${selectedSourceAccount.maskedNumber})`
+      : 'Primary Account';
+    const bankSnapshot = wireBank.trim();
+    const acctSnapshot = wireAccount.trim();
+    const sortSnapshot = wireSortCode.trim() || VALTIER_SWIFT;
+    const emailSnapshot = wireEmail.trim();
+    const addrSnapshot = wireBankAddress.trim() || 'International Wire';
+    const noteSnapshot = wireNote.trim();
+    const shouldSaveBene = saveWireBeneficiary;
+
+    setPinRequest({
+      title: 'Authorize SWIFT Wire Transfer',
+      subtitle: 'Irreversible wire instruction · PIN required',
+      amount: numeric,
+      rows: [
+        { label: 'From Account', value: sourceLabel },
+        { label: 'Recipient Bank', value: bankSnapshot },
+        { label: 'SWIFT / Routing', value: sortSnapshot, mono: true },
+        { label: 'Beneficiary Account', value: acctSnapshot, mono: true },
+        ...(noteSnapshot ? [{ label: 'Purpose', value: noteSnapshot }] : []),
+      ],
+      confirmLabel: 'Authorize Wire',
+      onAuthorized: () => {
+        const err = onCreateWireTransfer({
+          accountId: sourceAccountId,
+          recipientAccount: acctSnapshot,
+          recipientEmail: emailSnapshot,
+          bankName: bankSnapshot,
+          bankAddress: addrSnapshot,
+          sortCode: sortSnapshot,
+          amount: numeric,
+          description: noteSnapshot || `Wire to ${bankSnapshot}`,
+          category: 'Wire Transfer',
+          authorized: true,
+        });
+        if (err) {
+          setWireError(err);
+          return;
+        }
+        if (shouldSaveBene) {
+          saveBeneficiaryItem({
+            name: bankSnapshot,
+            bankName: bankSnapshot,
+            accountNumber: acctSnapshot,
+            sortCode: sortSnapshot,
+            email: emailSnapshot || undefined,
+            bankAddress: addrSnapshot,
+            kind: 'wire',
+          });
+        }
+        setWireError(null);
+        setWireBank('');
+        setWireBankAddress('');
+        setWireSortCode('');
+        setWireAccount('');
+        setWireEmail('');
+        setWireAmount('');
+        setWireNote('');
+        setSaveWireBeneficiary(false);
+        const meta = makeReceiptMeta('VLT-WIRE');
+        setConfirmedReceipt({
+          title: `SWIFT Wire to ${bankSnapshot}`,
+          statusLabel: 'Authorized · Wire Queued',
+          amount: numeric,
+          reference: meta.reference,
+          timestamp: meta.timestamp,
+          fromAccount: sourceLabel,
+          recipient: `${bankSnapshot} · ${acctSnapshot}`,
+          category: 'Wire Transfer',
+          note: noteSnapshot || undefined,
+        });
+      },
+    });
   };
 
   const handleWithdrawSubmit = (e: FormEvent) => {
@@ -868,26 +1209,63 @@ export function MemberMobilePortal({
       setWithdrawError('Enter a withdrawal amount greater than 0.');
       return;
     }
-    const err = onExecuteTransfer({
-      mode: 'withdrawal',
-      sourceAccountId,
-      recipientName: withdrawDest.trim(),
-      bankName: withdrawBank.trim() || 'External Payout',
-      amount: numeric,
-      description: withdrawNote.trim() || `Withdrawal to ${withdrawDest.trim()}`,
-      category: 'Withdrawal',
-    });
-    if (err) {
-      setWithdrawError(err);
+    const preErr = precheckOutgoing(numeric, 'withdrawal');
+    if (preErr) {
+      setWithdrawError(preErr);
       return;
     }
     setWithdrawError(null);
-    setWithdrawDest('');
-    setWithdrawBank('');
-    setWithdrawAmount('');
-    setWithdrawNote('');
-    onToast(`Withdrawal of ${formatCurrency(numeric)} submitted (Pending)`);
-    onNavigate('transaction-history');
+    const sourceLabel = selectedSourceAccount
+      ? `${selectedSourceAccount.name} (${selectedSourceAccount.maskedNumber})`
+      : 'Primary Account';
+    const destSnapshot = withdrawDest.trim();
+    const bankSnapshot = withdrawBank.trim() || 'External Payout';
+    const noteSnapshot = withdrawNote.trim();
+
+    setPinRequest({
+      title: 'Authorize Withdrawal',
+      subtitle: 'Verify payout destination and enter your 4-digit PIN',
+      amount: numeric,
+      rows: [
+        { label: 'From Account', value: sourceLabel },
+        { label: 'Destination', value: destSnapshot, mono: true },
+        { label: 'Bank / Network', value: bankSnapshot },
+        ...(noteSnapshot ? [{ label: 'Memo', value: noteSnapshot }] : []),
+      ],
+      confirmLabel: 'Authorize Withdrawal',
+      onAuthorized: () => {
+        const err = onExecuteTransfer({
+          mode: 'withdrawal',
+          sourceAccountId,
+          recipientName: destSnapshot,
+          bankName: bankSnapshot,
+          amount: numeric,
+          description: noteSnapshot || `Withdrawal to ${destSnapshot}`,
+          category: 'Withdrawal',
+        });
+        if (err) {
+          setWithdrawError(err);
+          return;
+        }
+        setWithdrawError(null);
+        setWithdrawDest('');
+        setWithdrawBank('');
+        setWithdrawAmount('');
+        setWithdrawNote('');
+        const meta = makeReceiptMeta('VLT-WDR');
+        setConfirmedReceipt({
+          title: `Withdrawal to ${bankSnapshot}`,
+          statusLabel: 'Authorized · Pending Payout',
+          amount: numeric,
+          reference: meta.reference,
+          timestamp: meta.timestamp,
+          fromAccount: sourceLabel,
+          recipient: `${destSnapshot} (${bankSnapshot})`,
+          category: 'Withdrawal',
+          note: noteSnapshot || undefined,
+        });
+      },
+    });
   };
 
   const handleBillSubmit = (e: FormEvent) => {
@@ -897,18 +1275,53 @@ export function MemberMobilePortal({
       setBillError('Enter a valid biller name and amount.');
       return;
     }
-    const err = onQuickPayBill({
-      accountId: sourceAccountId,
-      biller: biller.trim(),
-      amount: numeric,
-    });
-    if (err) {
-      setBillError(err);
+    const preErr = precheckOutgoing(numeric, 'bill');
+    if (preErr) {
+      setBillError(preErr);
       return;
     }
     setBillError(null);
-    setBiller('');
-    setBillAmount('');
+    const sourceLabel = selectedSourceAccount
+      ? `${selectedSourceAccount.name} (${selectedSourceAccount.maskedNumber})`
+      : 'Primary Account';
+    const billerSnapshot = biller.trim();
+
+    setPinRequest({
+      title: 'Authorize Bill Payment',
+      subtitle: 'Enter your 4-digit PIN to settle this bill',
+      amount: numeric,
+      rows: [
+        { label: 'From Account', value: sourceLabel },
+        { label: 'Biller', value: billerSnapshot },
+        { label: 'Settlement', value: 'Immediate Debit' },
+      ],
+      confirmLabel: 'Authorize Payment',
+      onAuthorized: () => {
+        const err = onQuickPayBill({
+          accountId: sourceAccountId,
+          biller: billerSnapshot,
+          amount: numeric,
+        });
+        if (err) {
+          setBillError(err);
+          return;
+        }
+        setBillError(null);
+        setBiller('');
+        setBillAmount('');
+        const meta = makeReceiptMeta('VLT-BILL');
+        setConfirmedReceipt({
+          title: `Bill Payment — ${billerSnapshot}`,
+          statusLabel: 'Paid & Settled',
+          amount: numeric,
+          reference: meta.reference,
+          timestamp: meta.timestamp,
+          fromAccount: sourceLabel,
+          recipient: billerSnapshot,
+          category: 'Bill Payment',
+        });
+      },
+    });
   };
 
   const handleRequestSubmit = (e: FormEvent) => {
@@ -1418,6 +1831,19 @@ export function MemberMobilePortal({
               <span className="cbm-right">
                 <IconChevronRight size={15} />
               </span>
+            </button>
+
+            <button
+              type="button"
+              className="cbm-profile-drop-item"
+              onClick={() => {
+                setProfileMenuOpen(false);
+                setSessionLocked(true);
+              }}
+            >
+              <IconLock size={18} />
+              <span>Lock Session</span>
+              <span className="cbm-right">PIN</span>
             </button>
 
             <div style={{ borderTop: '1px solid var(--ln)', margin: '6px 0' }} />
@@ -2380,6 +2806,39 @@ export function MemberMobilePortal({
                 </button>
               </div>
 
+              {transferSubTab !== 'deposit' && (
+                <div className="cbm-limit-strip" aria-label="Daily transfer allowance">
+                  <div className="cbm-limit-top">
+                    <span>Daily Outgoing Allowance</span>
+                    <strong className="cbm-tnum">
+                      {formatCurrency(remainingDailyAllowance)} remaining{' '}
+                      <em>of {formatCurrency(dailyLimitValue)}</em>
+                    </strong>
+                  </div>
+                  <div className="cbm-limit-bar">
+                    <div
+                      className="cbm-limit-fill"
+                      style={{ width: `${dailyLimitPercent}%` }}
+                    />
+                  </div>
+                  {state.kyc.status !== 'Approved' && (
+                    <div className="cbm-limit-kyc-note">
+                      <span>
+                        Unverified cap: {formatCurrency(UNVERIFIED_KYC_SINGLE_CAP)}/tx ·
+                        International &amp; SWIFT wires require KYC
+                      </span>
+                      <button
+                        type="button"
+                        className="cbm-exp-clear-btn"
+                        onClick={() => onNavigate('kyc')}
+                      >
+                        Verify KYC
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+
               {transferSubTab === 'deposit' && (
                 <MobileDepositPanel
                   profile={state.profile}
@@ -2440,6 +2899,38 @@ export function MemberMobilePortal({
                     </>
                   ) : (
                     <>
+                      {transferBeneficiaries.length > 0 && (
+                        <div className="cbm-bene-wrap">
+                          <div className="cbm-bene-title">Saved Beneficiaries</div>
+                          <div className="cbm-bene-strip">
+                            {transferBeneficiaries.map((b) => (
+                              <div key={b.id} className="cbm-bene-item">
+                                <button
+                                  type="button"
+                                  className="cbm-bene-fill"
+                                  onClick={() => {
+                                    setRecipientName(b.name);
+                                    setRecipientBank(b.bankName);
+                                    setRecipientAccount(b.accountNumber);
+                                    setTransferError(null);
+                                  }}
+                                >
+                                  <b>{b.name}</b>
+                                  <span>{b.bankName} · ••••{b.accountNumber.slice(-4)}</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  className="cbm-bene-del"
+                                  aria-label={`Remove ${b.name}`}
+                                  onClick={() => removeBeneficiaryItem(b.id)}
+                                >
+                                  <IconClose size={12} />
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
                       <label>Recipient name</label>
                       <input
                         type="text"
@@ -2482,6 +2973,17 @@ export function MemberMobilePortal({
                     onChange={(e) => setSendNote(e.target.value)}
                   />
 
+                  {sendMode !== 'internal' && (
+                    <label className="cbm-check-row">
+                      <input
+                        type="checkbox"
+                        checked={saveSendBeneficiary}
+                        onChange={(e) => setSaveSendBeneficiary(e.target.checked)}
+                      />
+                      <span>Save beneficiary for future transfers</span>
+                    </label>
+                  )}
+
                   {transferError && (
                     <div className="est r" style={{ color: 'var(--red)' }}>
                       {transferError}
@@ -2489,7 +2991,7 @@ export function MemberMobilePortal({
                   )}
 
                   <button type="submit" className="btn">
-                    <IconSend size={15} /> Send money
+                    <IconLock size={15} /> Review &amp; Authorize with PIN
                   </button>
                 </form>
               )}
@@ -2510,6 +3012,40 @@ export function MemberMobilePortal({
                   <div className="est">
                     Available <b>{formatCurrency(selectedSourceAccount?.balance ?? 0)}</b>
                   </div>
+                  {wireBeneficiaries.length > 0 && (
+                    <div className="cbm-bene-wrap">
+                      <div className="cbm-bene-title">Saved Wire Beneficiaries</div>
+                      <div className="cbm-bene-strip">
+                        {wireBeneficiaries.map((b) => (
+                          <div key={b.id} className="cbm-bene-item">
+                            <button
+                              type="button"
+                              className="cbm-bene-fill"
+                              onClick={() => {
+                                setWireBank(b.bankName);
+                                setWireAccount(b.accountNumber);
+                                if (b.sortCode) setWireSortCode(b.sortCode);
+                                if (b.email) setWireEmail(b.email);
+                                if (b.bankAddress) setWireBankAddress(b.bankAddress);
+                                setWireError(null);
+                              }}
+                            >
+                              <b>{b.bankName}</b>
+                              <span>{b.sortCode || 'SWIFT'} · ••••{b.accountNumber.slice(-4)}</span>
+                            </button>
+                            <button
+                              type="button"
+                              className="cbm-bene-del"
+                              aria-label={`Remove ${b.bankName}`}
+                              onClick={() => removeBeneficiaryItem(b.id)}
+                            >
+                              <IconClose size={12} />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                   <label>Recipient Bank Name</label>
                   <input
                     type="text"
@@ -2565,23 +3101,21 @@ export function MemberMobilePortal({
                     value={wireNote}
                     onChange={(e) => setWireNote(e.target.value)}
                   />
-                  <label>4-Digit Transfer PIN</label>
-                  <input
-                    type="password"
-                    inputMode="numeric"
-                    maxLength={4}
-                    required
-                    placeholder="Enter 4-digit PIN"
-                    value={wirePin}
-                    onChange={(e) => setWirePin(e.target.value.replace(/\D/g, '').slice(0, 4))}
-                  />
+                  <label className="cbm-check-row">
+                    <input
+                      type="checkbox"
+                      checked={saveWireBeneficiary}
+                      onChange={(e) => setSaveWireBeneficiary(e.target.checked)}
+                    />
+                    <span>Save wire beneficiary for future transfers</span>
+                  </label>
                   {wireError && (
                     <div className="est r" style={{ color: 'var(--red)' }}>
                       {wireError}
                     </div>
                   )}
                   <button type="submit" className="btn">
-                    Submit Wire Transfer
+                    <IconLock size={15} /> Review &amp; Authorize Wire
                   </button>
                 </form>
               )}
@@ -2640,7 +3174,7 @@ export function MemberMobilePortal({
                     </div>
                   )}
                   <button type="submit" className="btn">
-                    Submit Withdrawal
+                    <IconLock size={15} /> Review &amp; Authorize Withdrawal
                   </button>
                 </form>
               )}
@@ -2686,7 +3220,7 @@ export function MemberMobilePortal({
                       </div>
                     )}
                     <button type="submit" className="btn">
-                      Pay Bill
+                      <IconLock size={15} /> Review &amp; Pay Bill
                     </button>
                   </form>
 
@@ -2819,7 +3353,27 @@ export function MemberMobilePortal({
                               onToast(`Card is currently ${activeCard.status}`);
                               return;
                             }
-                            setShowCardSecret((s) => !s);
+                            if (showCardSecret) {
+                              setShowCardSecret(false);
+                              return;
+                            }
+                            setPinRequest({
+                              title: 'Reveal Card Credentials',
+                              subtitle: 'Enter your 4-digit PIN to view card number & CVV',
+                              rows: [
+                                {
+                                  label: 'Card',
+                                  value: activeCard.label || `${activeCard.network} Card`,
+                                },
+                                {
+                                  label: 'Ending In',
+                                  value: `•••• ${(activeCard.cardNumber || '0000').slice(-4)}`,
+                                  mono: true,
+                                },
+                              ],
+                              confirmLabel: 'Reveal Credentials',
+                              onAuthorized: () => setShowCardSecret(true),
+                            });
                           }}
                         >
                           {showCardSecret && activeCard.status === 'approved' ? (
@@ -2922,7 +3476,35 @@ export function MemberMobilePortal({
           {/* SCREEN 3: TRANSACTIONS / ACTIVITY + FULL SWISS EXPENSE ANALYTICS */}
           {isTxArea && (
             <section className="scr">
-              <h1>Transactions</h1>
+              <div className="cbm-tx-head-row">
+                <h1>Transactions</h1>
+                <div className="cbm-tx-export-group">
+                  <button
+                    type="button"
+                    className="cbm-tx-export-btn"
+                    onClick={() => {
+                      exportTransactionsCsv(filteredTransactions, state.profile);
+                      onToast('Transactions CSV downloaded');
+                    }}
+                  >
+                    <IconDownload size={14} /> CSV
+                  </button>
+                  <button
+                    type="button"
+                    className="cbm-tx-export-btn"
+                    onClick={() => {
+                      exportAccountStatement(
+                        filteredTransactions,
+                        state.profile,
+                        orderedAccounts
+                      );
+                      onToast('Account statement downloaded');
+                    }}
+                  >
+                    <IconDocument size={14} /> Statement
+                  </button>
+                </div>
+              </div>
 
               <SwissExpenseAnalytics
                 transactions={state.transactions}
@@ -3723,6 +4305,47 @@ export function MemberMobilePortal({
           </button>
         </div>
       </AdaptiveSheetModal>
+
+      {/* SWISS PIN AUTHORIZATION SHEET / MODAL */}
+      <SwissPinAuthModal
+        request={pinRequest}
+        expectedPin={expectedTransferPin}
+        isDefaultPin={isDefaultTransferPin}
+        failedAttempts={pinFailedAttempts}
+        lockedUntil={pinLockedUntil}
+        onRecordFailure={recordPinFailure}
+        onClearFailures={clearPinFailures}
+        onClose={() => setPinRequest(null)}
+        onOpenSecurity={() => {
+          setProfileSubView('details');
+          onNavigate('profile');
+        }}
+      />
+
+      {/* SWISS AUTHORIZED TRANSACTION CONFIRMATION SHEET */}
+      <SwissConfirmationSheet
+        receipt={confirmedReceipt}
+        onClose={() => setConfirmedReceipt(null)}
+        onViewHistory={() => onNavigate('transaction-history')}
+        onDownloadReceipt={handleDownloadConfirmedReceipt}
+      />
+
+      {/* SWISS INACTIVITY / MANUAL SESSION LOCK OVERLAY */}
+      <SwissSessionLockOverlay
+        locked={sessionLocked}
+        fullName={state.profile.fullName}
+        clientNumber={state.profile.clientNumber || 'Private Client'}
+        expectedPin={expectedTransferPin}
+        failedAttempts={pinFailedAttempts}
+        lockedUntil={pinLockedUntil}
+        onRecordFailure={recordPinFailure}
+        onClearFailures={clearPinFailures}
+        onUnlock={() => setSessionLocked(false)}
+        onSignOut={() => {
+          setSessionLocked(false);
+          onLogout();
+        }}
+      />
     </div>
     </MotionConfig>
   );

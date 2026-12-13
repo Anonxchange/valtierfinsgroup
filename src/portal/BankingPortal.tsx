@@ -68,6 +68,44 @@ export function BankingPortal({
     onChangeState((prev) => ({ ...prev, primaryAccountId: accountId }));
   };
 
+  const UNVERIFIED_KYC_SINGLE_CAP = 2500;
+
+  const getTodayOutgoingTotal = (): number => {
+    const todayShort = formatNow().short;
+    return state.transactions
+      .filter(
+        (t) =>
+          t.amount < 0 &&
+          t.status !== 'declined' &&
+          t.dateShort === todayShort
+      )
+      .reduce((sum, t) => sum + Math.abs(t.amount), 0);
+  };
+
+  const checkDailyAndKycCompliance = (
+    amount: number,
+    kind: 'internal' | 'local' | 'international' | 'withdrawal' | 'wire' | 'bill'
+  ): string | null => {
+    if (kind === 'internal') return null;
+
+    if (state.kyc.status !== 'Approved') {
+      if (kind === 'wire' || kind === 'international') {
+        return 'International transfers and wires require Approved KYC verification. Complete verification under Profile → KYC Verification.';
+      }
+      if (amount > UNVERIFIED_KYC_SINGLE_CAP) {
+        return `Unverified accounts are limited to ${formatCurrency(UNVERIFIED_KYC_SINGLE_CAP)} per external transaction. Complete KYC Verification to unlock your full limit.`;
+      }
+    }
+
+    const dailyLimit = Math.max(0, Number(state.dailyLimit) || 500000);
+    const usedToday = getTodayOutgoingTotal();
+    const remaining = Math.max(0, dailyLimit - usedToday);
+    if (usedToday + amount > dailyLimit) {
+      return `Daily transfer limit exceeded. Remaining allowance today: ${formatCurrency(remaining)} of ${formatCurrency(dailyLimit)}.`;
+    }
+    return null;
+  };
+
   const handleQuickPayBill = ({
     accountId,
     biller,
@@ -85,6 +123,8 @@ export function BankingPortal({
         : 'This account is currently frozen.';
     }
     if (account.balance < amount) return 'Insufficient balance in selected account.';
+    const complianceErr = checkDailyAndKycCompliance(amount, 'bill');
+    if (complianceErr) return complianceErr;
 
     const now = formatNow();
     onChangeState((prev) => ({
@@ -373,6 +413,8 @@ export function BankingPortal({
         : 'This account is currently frozen.';
     }
     if (source.balance < amount) return 'Insufficient balance in source account.';
+    const complianceErr = checkDailyAndKycCompliance(amount, mode);
+    if (complianceErr) return complianceErr;
 
     const target = targetAccountId
       ? state.accounts.find((a) => a.id === targetAccountId)
@@ -472,6 +514,8 @@ export function BankingPortal({
         : 'This account is currently frozen.';
     }
     if (source.balance < amount) return 'Insufficient balance in selected account.';
+    const complianceErr = checkDailyAndKycCompliance(amount, 'wire');
+    if (complianceErr) return complianceErr;
 
     const now = formatNow();
     onChangeState((prev) => ({

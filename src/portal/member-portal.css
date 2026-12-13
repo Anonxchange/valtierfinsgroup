@@ -2902,3 +2902,501 @@
     height: 164px;
   }
 }
+
+/* -------------------------------------------------------------------------- */
+/* SWISS SECURITY SUITE: PIN AUTH, CONFIRMATION SHEET, LOCK, LIMITS & EXPORT  */
+/* -------------------------------------------------------------------------- */
+.cbm-root .cbm-pin-sheet {
+  display: flex;
+  flex-direction: column;
+}
+
+.cbm-root .cbm-pin-crest {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--pri-soft);
+  color: var(--pri);
+  border: 1px solid var(--ln);
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+.cbm-root .cbm-pin-summary {
+  margin-top: 8px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--pan);
+  border: 1px solid var(--ln);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cbm-root .cbm-pin-amount-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--ln);
+}
+
+.cbm-root .cbm-pin-amount-row span {
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--mute);
+}
+
+.cbm-root .cbm-pin-amount-row strong {
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+.cbm-root .cbm-pin-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12.5px;
+}
+
+.cbm-root .cbm-pin-meta-row span {
+  color: var(--mute);
+  flex: none;
+}
+
+.cbm-root .cbm-pin-meta-row b {
+  color: var(--ink);
+  font-weight: 600;
+  text-align: right;
+  word-break: break-word;
+}
+
+.cbm-root .cbm-pin-entry-block {
+  margin-top: 14px;
+  text-align: center;
+}
+
+.cbm-root .cbm-pin-label {
+  display: block;
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--mute);
+  margin-bottom: 10px;
+}
+
+.cbm-root .cbm-pin-boxes {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  cursor: text;
+}
+
+.cbm-root .cbm-pin-hidden-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  cursor: text;
+}
+
+.cbm-root .cbm-pin-box {
+  width: 48px;
+  height: 52px;
+  border-radius: 12px;
+  background: var(--pan);
+  border: 1.5px solid var(--ln);
+  display: grid;
+  place-items: center;
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--ink);
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.cbm-root .cbm-pin-box.is-active {
+  border-color: var(--pri);
+  background: var(--card);
+}
+
+.cbm-root .cbm-pin-box.is-filled {
+  border-color: var(--pri);
+  background: var(--pri-soft);
+  color: var(--pri);
+}
+
+.cbm-root .cbm-pin-keypad {
+  margin: 14px auto 12px;
+  max-width: 264px;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.cbm-root .cbm-pin-key {
+  height: 44px;
+  border-radius: 12px;
+  background: var(--pan);
+  border: 1px solid var(--ln);
+  color: var(--ink);
+  font-size: 17px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  transition: background-color 0.12s ease, border-color 0.12s ease, transform 0.08s ease;
+}
+
+.cbm-root .cbm-pin-key:hover:not(:disabled) {
+  background: var(--card);
+  border-color: var(--pri);
+}
+
+.cbm-root .cbm-pin-key:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.cbm-root .cbm-pin-key:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.cbm-root .cbm-pin-key.is-util {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--sub);
+}
+
+.cbm-root .cbm-pin-default-hint {
+  margin: 4px 0 12px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: var(--pan);
+  border: 1px solid var(--ln);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--sub);
+}
+
+.cbm-root .cbm-pin-actions {
+  display: grid;
+  grid-template-columns: 0.85fr 1.35fr;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+/* Confirmation Receipt Sheet */
+.cbm-root .cbm-confirm-sheet {
+  display: flex;
+  flex-direction: column;
+}
+
+.cbm-root .cbm-confirm-hero {
+  text-align: center;
+  padding: 6px 8px 4px;
+}
+
+.cbm-root .cbm-confirm-icon {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: rgba(20, 108, 67, 0.12);
+  color: var(--green);
+  border: 1px solid rgba(20, 108, 67, 0.24);
+  display: inline-grid;
+  place-items: center;
+  margin-bottom: 10px;
+}
+
+.cbm-root .cbm-confirm-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+  color: var(--green);
+}
+
+.cbm-root .cbm-confirm-amt {
+  margin-top: 4px;
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  color: var(--ink);
+}
+
+.cbm-root .cbm-confirm-sub {
+  margin-top: 3px;
+  font-size: 13.5px;
+  color: var(--mute);
+}
+
+/* Full-screen Session Lock Overlay */
+.cbm-root .cbm-lock-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  background: rgba(11, 20, 42, 0.72);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  display: grid;
+  place-items: center;
+  padding: 18px;
+}
+
+.cbm-root .cbm-lock-card {
+  width: 100%;
+  max-width: 372px;
+  background: var(--card);
+  border: 1px solid var(--ln);
+  border-radius: 22px;
+  padding: 26px 22px 22px;
+  text-align: center;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.34);
+}
+
+.cbm-root .cbm-lock-crest {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: linear-gradient(145deg, #102566, #1d40a8);
+  color: #ffffff;
+  display: inline-grid;
+  place-items: center;
+  box-shadow: 0 10px 24px rgba(16, 37, 102, 0.28);
+}
+
+.cbm-root .cbm-lock-signout {
+  margin-top: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--mute);
+  transition: color 0.14s ease, background-color 0.14s ease;
+}
+
+.cbm-root .cbm-lock-signout:hover {
+  color: var(--red);
+  background: rgba(197, 48, 48, 0.08);
+}
+
+/* Daily Outgoing Allowance & KYC Compliance Strip */
+.cbm-root .cbm-limit-strip {
+  margin: 12px 14px 0;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: var(--card);
+  border: 1px solid var(--ln);
+}
+
+.cbm-root .cbm-limit-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--mute);
+}
+
+.cbm-root .cbm-limit-top strong {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.cbm-root .cbm-limit-top em {
+  font-style: normal;
+  font-weight: 500;
+  color: var(--mute);
+}
+
+.cbm-root .cbm-limit-bar {
+  margin-top: 8px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--pan);
+  overflow: hidden;
+}
+
+.cbm-root .cbm-limit-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--pri);
+  transition: width 0.25s ease;
+}
+
+.cbm-root .cbm-limit-kyc-note {
+  margin-top: 9px;
+  padding-top: 9px;
+  border-top: 1px solid var(--ln);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 11.5px;
+  color: var(--sub);
+}
+
+/* Saved Beneficiaries Address Book Strip */
+.cbm-root .cbm-bene-wrap {
+  margin: 10px 0 4px;
+}
+
+.cbm-root .cbm-bene-title {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--mute);
+  margin-bottom: 6px;
+}
+
+.cbm-root .cbm-bene-strip {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  scrollbar-width: none;
+}
+
+.cbm-root .cbm-bene-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.cbm-root .cbm-bene-item {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--pan);
+  border: 1px solid var(--ln);
+  border-radius: 12px;
+  padding: 7px 8px 7px 11px;
+  transition: border-color 0.14s ease;
+}
+
+.cbm-root .cbm-bene-item:hover {
+  border-color: var(--pri);
+}
+
+.cbm-root .cbm-bene-fill {
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.cbm-root .cbm-bene-fill b {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.cbm-root .cbm-bene-fill span {
+  font-size: 11px;
+  color: var(--mute);
+  white-space: nowrap;
+}
+
+.cbm-root .cbm-bene-del {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  color: var(--mute);
+}
+
+.cbm-root .cbm-bene-del:hover {
+  background: rgba(197, 48, 48, 0.1);
+  color: var(--red);
+}
+
+.cbm-root .cbm-check-row {
+  display: flex !important;
+  align-items: center;
+  gap: 9px;
+  margin-top: 12px !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  color: var(--sub) !important;
+  cursor: pointer;
+}
+
+.cbm-root .cbm-check-row input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--pri);
+  cursor: pointer;
+  flex: none;
+}
+
+/* Transactions Header + Statement Export Controls */
+.cbm-root .cbm-tx-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-right: 14px;
+}
+
+.cbm-root .cbm-tx-export-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+
+.cbm-root .cbm-tx-export-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 32px;
+  padding: 0 11px;
+  border-radius: 10px;
+  background: var(--card);
+  border: 1px solid var(--ln);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--sub);
+  transition: border-color 0.14s ease, color 0.14s ease, background-color 0.14s ease;
+}
+
+.cbm-root .cbm-tx-export-btn:hover {
+  border-color: var(--pri);
+  color: var(--pri);
+  background: var(--pri-soft);
+}
+
+@media (min-width: 768px) {
+  .cbm-root .cbm-limit-strip {
+    margin: 12px 0 0;
+  }
+
+  .cbm-root .cbm-tx-head-row {
+    padding-right: 0;
+  }
+}
+
