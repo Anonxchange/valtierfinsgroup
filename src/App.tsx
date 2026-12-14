@@ -1063,7 +1063,7 @@ export default function App() {
                     We never sell member personal or transactional information to third-party marketers. Account data is used strictly to deliver deposit, lending, card, and fraud-prevention services.
                   </p>
                   <p>
-                    For privacy inquiries or data export requests, contact our compliance office at info@valtierfingroup.com.
+                    For privacy inquiries or data export requests, contact our compliance office at support@valtierfinsgroup.com.
                   </p>
                 </>
               ) : (

@@ -766,7 +766,7 @@ export function HomePage({
               <h3 className="font-bold text-gray-900 dark:text-white mb-2 text-sm">Email Support</h3>
               <p className="text-gray-600 dark:text-gray-300 text-xs">
                 <span>Response within 24hrs<br /></span>
-                <span>info@valtierfingroup.com</span>
+                <span>support@valtierfinsgroup.com</span>
               </p>
             </div>
             <div className="text-center lg:text-left">

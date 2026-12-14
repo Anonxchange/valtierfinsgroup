@@ -171,21 +171,12 @@ export function ContactPage({
                   <div>
                     <h3 className="font-bold text-gray-900 dark:text-white mb-2">Email Inquiries</h3>
                     <p className="text-gray-600 dark:text-gray-300 text-sm mb-1">
-                      General:{' '}
-                      <a
-                        href="mailto:info@valtierfingroup.com"
-                        className="text-green-600 dark:text-green-400"
-                      >
-                        info@valtierfingroup.com
-                      </a>
-                    </p>
-                    <p className="text-gray-600 dark:text-gray-300 text-sm mb-1">
                       Support:{' '}
                       <a
-                        href="mailto:customerservice@valtierfingroup.com"
+                        href="mailto:support@valtierfinsgroup.com"
                         className="text-green-600 dark:text-green-400"
                       >
-                        customerservice@valtierfingroup.com
+                        support@valtierfinsgroup.com
                       </a>
                     </p>
                   </div>
