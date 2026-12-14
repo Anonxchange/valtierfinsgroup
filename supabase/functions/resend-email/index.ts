@@ -292,15 +292,15 @@ Deno.serve(async (req: Request) => {
 
     const { data: profile, error: profileError } = await supabaseAdmin
       .from('profiles')
-      .select('role, account_status, email')
-      .eq('id', user.id)
+      .select('role, member_status, email')
+      .eq('auth_user_id', user.id)
       .maybeSingle();
 
     if (
       profileError ||
       !profile ||
       profile.role !== 'admin' ||
-      profile.account_status !== 'active'
+      profile.member_status !== 'Active'
     ) {
       return jsonResponse(
         { error: 'Administrator privileges are required to send emails.' },

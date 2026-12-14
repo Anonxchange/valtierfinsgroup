@@ -1,10 +1,7 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
-  Check,
   CheckCircle2,
-  Code2,
-  Copy,
   Inbox,
   Loader2,
   Mail,
@@ -59,13 +56,15 @@ interface AdminEmailDeskProps {
   initialCompose?: ComposePrefill | null;
 }
 
-type DeskSubTab = 'inbox' | 'sent' | 'compose' | 'setup';
+type DeskSubTab = 'inbox' | 'sent' | 'compose';
 
 const INPUT_CLS =
   'flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2';
 
 const TEXTAREA_CLS =
   'flex w-full rounded-md border border-input bg-background px-3 py-2.5 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2';
+
+const FROM_STORAGE_KEY = 'valtier_admin_mail_from';
 
 const EMAIL_TEMPLATES: {
   id: string;
@@ -148,30 +147,6 @@ function formatEmailTimestamp(iso: string): string {
   });
 }
 
-function isMissingTableError(err: { code?: string; message?: string } | null): boolean {
-  if (!err) return false;
-  const code = (err.code ?? '').toUpperCase();
-  const msg = (err.message ?? '').toLowerCase();
-  return (
-    code === '42P01' ||
-    code === 'PGRST205' ||
-    msg.includes('could not find the table') ||
-    msg.includes('relation "public.admin_emails" does not exist') ||
-    msg.includes('admin_emails')
-  );
-}
-
-const FROM_STORAGE_KEY = 'valtier_admin_resend_from';
-
-const SETUP_CLI_SNIPPET = `# 1. Link your Supabase project (if not already linked)
-supabase link --project-ref <YOUR_PROJECT_REF>
-
-# 2. Set ONLY ONE secret on Supabase (never put this in frontend .env)
-supabase secrets set RESEND_API_KEY=re_xxxxxxxxxxxxx
-
-# 3. Deploy the single unified Edge Function (handles BOTH send + receive)
-supabase functions deploy resend-email --no-verify-jwt`;
-
 export function AdminEmailDesk({
   members,
   adminEmail,
@@ -182,7 +157,6 @@ export function AdminEmailDesk({
   const [subTab, setSubTab] = useState<DeskSubTab>('inbox');
   const [emails, setEmails] = useState<AdminEmailRecord[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
-  const [tableMissing, setTableMissing] = useState<boolean>(false);
   const [loadError, setLoadError] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -193,10 +167,10 @@ export function AdminEmailDesk({
     try {
       return (
         window.localStorage.getItem(FROM_STORAGE_KEY) ||
-        'Valtier Support <onboarding@resend.dev>'
+        'Valtier Support <support@valtierfinancial.com>'
       );
     } catch {
-      return 'Valtier Support <onboarding@resend.dev>';
+      return 'Valtier Support <support@valtierfinancial.com>';
     }
   });
   const [toEmail, setToEmail] = useState<string>('');
@@ -210,13 +184,6 @@ export function AdminEmailDesk({
     type: 'success' | 'error';
     message: string;
   } | null>(null);
-  const [copiedKey, setCopiedKey] = useState<string | null>(null);
-
-  const supabaseUrl = (import.meta.env.VITE_SUPABASE_URL as string | undefined) ?? '';
-  const projectBaseUrl = supabaseUrl
-    ? supabaseUrl.replace(/\/+$/, '')
-    : 'https://<YOUR_PROJECT_REF>.supabase.co';
-  const inboundWebhookUrl = `${projectBaseUrl}/functions/v1/resend-email`;
 
   const notify = useCallback(
     (msg: string) => {
@@ -227,7 +194,7 @@ export function AdminEmailDesk({
 
   const fetchEmails = useCallback(async () => {
     if (!supabase || !isSupabaseConfigured) {
-      setLoadError('Supabase is not configured in this environment.');
+      setLoadError('Mail service is currently unavailable.');
       return;
     }
     setLoading(true);
@@ -240,18 +207,14 @@ export function AdminEmailDesk({
         .limit(200);
 
       if (error) {
-        if (isMissingTableError(error)) {
-          setTableMissing(true);
-        } else {
-          setLoadError(error.message || 'Unable to load emails.');
-        }
+        setLoadError('Unable to load mailbox messages right now. Please try again.');
         setEmails([]);
         return;
       }
-      setTableMissing(false);
+      setLoadError('');
       setEmails((data ?? []) as AdminEmailRecord[]);
-    } catch (err) {
-      setLoadError(err instanceof Error ? err.message : 'Unable to load emails.');
+    } catch {
+      setLoadError('Unable to load mailbox messages right now. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -261,10 +224,10 @@ export function AdminEmailDesk({
     void fetchEmails();
   }, [fetchEmails]);
 
-  // Live Realtime updates for incoming & outgoing emails
+  // Live updates for incoming & outgoing emails
   useEffect(() => {
     const client = supabase;
-    if (!client || !isSupabaseConfigured || tableMissing) return;
+    if (!client || !isSupabaseConfigured) return;
     const channel = client
       .channel('admin-emails-desk-live')
       .on(
@@ -297,7 +260,7 @@ export function AdminEmailDesk({
     return () => {
       void client.removeChannel(channel);
     };
-  }, [tableMissing, notify]);
+  }, [notify]);
 
   // Pre-fill Compose when invoked from a Support Ticket
   useEffect(() => {
@@ -355,7 +318,7 @@ export function AdminEmailDesk({
       .update({ is_read: nextRead })
       .eq('id', email.id);
     if (error) {
-      notify('Could not update email read state.');
+      notify('Could not update message status.');
       void fetchEmails();
     }
   };
@@ -374,12 +337,12 @@ export function AdminEmailDesk({
       .delete()
       .eq('id', email.id);
     if (error) {
-      notify(error.message || 'Failed to delete email.');
+      notify('Failed to delete message.');
       return;
     }
     setEmails((prev) => prev.filter((row) => row.id !== email.id));
     if (selectedId === email.id) setSelectedId(null);
-    notify('Email deleted from Support Desk.');
+    notify('Email deleted.');
   };
 
   const handleReply = (email: AdminEmailRecord) => {
@@ -438,7 +401,7 @@ export function AdminEmailDesk({
     if (!supabase || !isSupabaseConfigured) {
       setSendFeedback({
         type: 'error',
-        message: 'Supabase client is not configured.',
+        message: 'Email dispatch service is currently unavailable.',
       });
       return;
     }
@@ -487,12 +450,10 @@ export function AdminEmailDesk({
       });
 
       if (error) {
-        let detail = error.message || 'Edge Function request failed.';
-        if (detail.toLowerCase().includes('failed to send a request')) {
-          detail =
-            'The "resend-email" Edge Function is not deployed on Supabase yet. Open the "Edge Function Setup" tab for manual deployment commands.';
-        }
-        setSendFeedback({ type: 'error', message: detail });
+        setSendFeedback({
+          type: 'error',
+          message: 'Unable to send email right now. Please try again shortly.',
+        });
         return;
       }
 
@@ -523,39 +484,28 @@ export function AdminEmailDesk({
         });
       }
 
-      notify(`Email sent to ${trimmedTo} via Resend.`);
+      notify(`Email sent to ${trimmedTo}.`);
       setSendFeedback({
         type: 'success',
-        message: `Email delivered to ${trimmedTo} via Resend and archived in Sent.`,
+        message: `Email delivered to ${trimmedTo} and archived in Sent.`,
       });
       setSubject('');
       setBodyText('');
       setInReplyToId(null);
-    } catch (err) {
+    } catch {
       setSendFeedback({
         type: 'error',
-        message: err instanceof Error ? err.message : 'Unable to send email.',
+        message: 'Unable to send email right now. Please try again shortly.',
       });
     } finally {
       setSending(false);
     }
   };
 
-  const handleCopy = async (key: string, value: string) => {
-    try {
-      await navigator.clipboard.writeText(value);
-      setCopiedKey(key);
-      notify('Copied to clipboard.');
-      window.setTimeout(() => setCopiedKey(null), 1800);
-    } catch {
-      notify('Copy failed — please highlight and copy manually.');
-    }
-  };
-
   return (
     <div className="space-y-5">
       {/* Top Sub-Navigation Bar */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 rounded-lg border bg-card p-3 shadow-sm">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-lg border bg-card p-3 shadow-sm">
         <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
@@ -618,64 +568,29 @@ export function AdminEmailDesk({
             <PenSquare className="h-3.5 w-3.5" />
             Compose Email
           </button>
-
-          <button
-            type="button"
-            onClick={() => setSubTab('setup')}
-            className={`inline-flex items-center gap-2 rounded-md px-3.5 py-2 text-xs font-semibold transition-colors ${
-              subTab === 'setup'
-                ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900 shadow-sm'
-                : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-            }`}
-          >
-            <Code2 className="h-3.5 w-3.5" />
-            Edge Function Setup
-          </button>
         </div>
 
-        <div className="flex items-center gap-2">
-          <span className="text-[11px] font-medium text-muted-foreground">
-            Powered by Resend · Supabase Edge Functions
-          </span>
+        <button
+          type="button"
+          onClick={() => void fetchEmails()}
+          disabled={loading}
+          className="inline-flex items-center gap-1.5 rounded-md border border-input bg-background hover:bg-accent text-xs font-medium h-8 px-3 self-start sm:self-auto"
+        >
+          <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+          Refresh
+        </button>
+      </div>
+
+      {loadError && (
+        <div className="rounded-lg border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/30 p-3.5 flex items-center justify-between gap-3 text-xs text-red-700 dark:text-red-300">
+          <span>{loadError}</span>
           <button
             type="button"
             onClick={() => void fetchEmails()}
-            disabled={loading}
-            className="inline-flex items-center gap-1.5 rounded-md border border-input bg-background hover:bg-accent text-xs font-medium h-8 px-3"
+            className="inline-flex items-center rounded-md border border-red-300 dark:border-red-700 px-2.5 py-1 text-xs font-semibold hover:bg-red-100 dark:hover:bg-red-900/40 shrink-0"
           >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-            Sync
+            Retry
           </button>
-        </div>
-      </div>
-
-      {/* Missing Table Setup Notice */}
-      {tableMissing && subTab !== 'setup' && (
-        <div className="rounded-lg border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-start gap-3">
-            <AlertTriangle className="h-5 w-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-            <div className="text-sm">
-              <p className="font-semibold text-amber-900 dark:text-amber-200">
-                Supabase Email Table Not Initialized Yet
-              </p>
-              <p className="text-xs text-amber-800 dark:text-amber-300 mt-0.5">
-                Run <code className="font-mono">supabase/admin_emails_setup.sql</code> in your Supabase SQL Editor and deploy the single <code className="font-mono">resend-email</code> Edge Function to start sending and receiving emails.
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => setSubTab('setup')}
-            className="inline-flex items-center justify-center rounded-md bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold h-9 px-4 shrink-0"
-          >
-            Open Setup Guide
-          </button>
-        </div>
-      )}
-
-      {loadError && !tableMissing && (
-        <div className="rounded-lg border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/30 p-3.5 text-xs text-red-700 dark:text-red-300">
-          {loadError}
         </div>
       )}
 
@@ -710,25 +625,16 @@ export function AdminEmailDesk({
                 </p>
                 <p className="text-xs text-muted-foreground mt-1 max-w-xs">
                   {subTab === 'inbox'
-                    ? 'Inbound messages routed from Resend to your resend-email Edge Function will appear here automatically.'
-                    : 'Messages sent from the Compose tab via Resend will be logged here.'}
+                    ? 'Incoming client emails will appear here automatically.'
+                    : 'Messages sent from the Compose tab will be archived here.'}
                 </p>
                 <button
                   type="button"
-                  onClick={() => setSubTab(subTab === 'inbox' ? 'setup' : 'compose')}
+                  onClick={() => setSubTab('compose')}
                   className="mt-4 inline-flex items-center gap-1.5 rounded-md bg-red-600 hover:bg-red-700 text-white text-xs font-semibold h-8 px-3.5"
                 >
-                  {subTab === 'inbox' ? (
-                    <>
-                      <Code2 className="h-3.5 w-3.5" />
-                      Configure Inbound Webhook
-                    </>
-                  ) : (
-                    <>
-                      <PenSquare className="h-3.5 w-3.5" />
-                      Send First Email
-                    </>
-                  )}
+                  <PenSquare className="h-3.5 w-3.5" />
+                  Compose Email
                 </button>
               </div>
             ) : (
@@ -793,9 +699,9 @@ export function AdminEmailDesk({
             {!selectedEmail ? (
               <div className="flex-1 flex flex-col items-center justify-center p-10 text-center text-muted-foreground">
                 <MailOpen className="h-10 w-10 mb-3 opacity-50" />
-                <p className="text-sm font-semibold text-foreground">Select an email to inspect</p>
+                <p className="text-sm font-semibold text-foreground">Select an email to read</p>
                 <p className="text-xs mt-1">
-                  Read incoming messages, reply through Resend, or manage delivery logs.
+                  Review incoming client messages, send replies, or manage correspondence.
                 </p>
               </div>
             ) : (
@@ -811,16 +717,11 @@ export function AdminEmailDesk({
                               : 'bg-blue-100 text-blue-800 dark:bg-blue-950/50 dark:text-blue-300'
                           }`}
                         >
-                          {selectedEmail.direction === 'inbound' ? 'Inbound' : 'Sent via Resend'}
+                          {selectedEmail.direction === 'inbound' ? 'Received' : 'Sent'}
                         </span>
                         <span className="inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground capitalize">
                           {selectedEmail.status}
                         </span>
-                        {selectedEmail.resend_id && (
-                          <span className="font-mono text-[10px] text-muted-foreground">
-                            ID: {selectedEmail.resend_id}
-                          </span>
-                        )}
                       </div>
                       <h3 className="text-base font-bold text-foreground break-words">
                         {selectedEmail.subject}
@@ -882,7 +783,7 @@ export function AdminEmailDesk({
                     </p>
                     {selectedEmail.sent_by_admin_email && (
                       <p className="truncate">
-                        <span className="font-semibold text-foreground">Admin Operator:</span>{' '}
+                        <span className="font-semibold text-foreground">Handled By:</span>{' '}
                         {selectedEmail.sent_by_admin_email}
                       </p>
                     )}
@@ -900,17 +801,17 @@ export function AdminEmailDesk({
         </div>
       )}
 
-      {/* COMPOSE OUTBOUND EMAIL (RESEND) */}
+      {/* COMPOSE CLIENT EMAIL */}
       {subTab === 'compose' && (
         <div className="rounded-lg border bg-card shadow-sm p-6 max-w-3xl">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 border-b mb-5">
             <div>
               <h3 className="text-lg font-bold flex items-center gap-2">
                 <Send className="h-4 w-4 text-red-600" />
-                Send Outbound Email via Resend
+                Compose Client Email
               </h3>
               <p className="text-xs text-muted-foreground mt-0.5">
-                Dispatched securely through your unified <code className="font-mono">resend-email</code> Supabase Edge Function and logged to Sent.
+                Messages are formatted with official Valtier Financial Group branding and archived in Sent.
               </p>
             </div>
             {inReplyToId && (
@@ -959,7 +860,7 @@ export function AdminEmailDesk({
 
               <div>
                 <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide block mb-1.5">
-                  Institutional Template
+                  Message Template
                 </label>
                 <select
                   defaultValue="blank"
@@ -977,7 +878,7 @@ export function AdminEmailDesk({
 
             <div>
               <label className="text-xs font-semibold block mb-1.5">
-                From Address (Verified Resend Domain) <span className="text-red-600">*</span>
+                From Address <span className="text-red-600">*</span>
               </label>
               <input
                 type="text"
@@ -1057,149 +958,47 @@ export function AdminEmailDesk({
                 required
                 value={bodyText}
                 onChange={(e) => setBodyText(e.target.value)}
-                placeholder="Write your message to the client. Valtier Financial Group branding and formatting will be wrapped automatically by the Edge Function."
+                placeholder="Write your message to the client. Official Valtier Financial Group formatting will be applied automatically."
                 className={TEXTAREA_CLS}
               />
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-              <p className="text-[11px] text-muted-foreground">
-                Verified admin JWT required server-side before Resend dispatches the email.
-              </p>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setToEmail('');
-                    setToName('');
-                    setReplyTo('');
-                    setSubject('');
-                    setBodyText('');
-                    setInReplyToId(null);
-                    setSelectedMemberId('');
-                    setSendFeedback(null);
-                  }}
-                  className="inline-flex items-center justify-center rounded-md border border-input bg-background hover:bg-accent h-10 px-4 text-xs font-medium"
-                >
-                  Clear
-                </button>
-                <button
-                  type="submit"
-                  disabled={sending}
-                  className="inline-flex items-center justify-center gap-2 rounded-md bg-red-600 hover:bg-red-700 disabled:opacity-60 text-white h-10 px-5 text-xs font-semibold shadow-sm"
-                >
-                  {sending ? (
-                    <>
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      Sending via Resend...
-                    </>
-                  ) : (
-                    <>
-                      <Send className="h-4 w-4" />
-                      Send Email
-                    </>
-                  )}
-                </button>
-              </div>
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setToEmail('');
+                  setToName('');
+                  setReplyTo('');
+                  setSubject('');
+                  setBodyText('');
+                  setInReplyToId(null);
+                  setSelectedMemberId('');
+                  setSendFeedback(null);
+                }}
+                className="inline-flex items-center justify-center rounded-md border border-input bg-background hover:bg-accent h-10 px-4 text-xs font-medium"
+              >
+                Clear
+              </button>
+              <button
+                type="submit"
+                disabled={sending}
+                className="inline-flex items-center justify-center gap-2 rounded-md bg-red-600 hover:bg-red-700 disabled:opacity-60 text-white h-10 px-5 text-xs font-semibold shadow-sm"
+              >
+                {sending ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Sending...
+                  </>
+                ) : (
+                  <>
+                    <Send className="h-4 w-4" />
+                    Send Email
+                  </>
+                )}
+              </button>
             </div>
           </form>
-        </div>
-      )}
-
-      {/* MANUAL SUPABASE + RESEND EDGE FUNCTION DEPLOYMENT GUIDE */}
-      {subTab === 'setup' && (
-        <div className="space-y-4 max-w-4xl">
-          <div className="rounded-lg border bg-card p-5 shadow-sm space-y-4">
-            <div>
-              <h3 className="text-base font-bold">
-                Manual Supabase &amp; Resend Deployment Checklist
-              </h3>
-              <p className="text-xs text-muted-foreground mt-1">
-                All SQL and Deno Edge Function source files are already included in your repository under <code className="font-mono">supabase/</code> so you can review and deploy them manually on Supabase.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-              <div className="rounded-md border p-3.5 bg-muted/25 space-y-1">
-                <p className="font-bold text-foreground">1. Database Table &amp; RLS</p>
-                <p className="font-mono text-[11px] text-red-600 dark:text-red-400">
-                  supabase/admin_emails_setup.sql
-                </p>
-                <p className="text-muted-foreground">
-                  Run once in Supabase SQL Editor to create <code className="font-mono">public.admin_emails</code> with strict admin-only RLS and Realtime enabled.
-                </p>
-              </div>
-
-              <div className="rounded-md border p-3.5 bg-muted/25 space-y-1">
-                <p className="font-bold text-foreground">2. Single Unified Edge Function (1 API Secret)</p>
-                <p className="font-mono text-[11px] text-red-600 dark:text-red-400">
-                  supabase/functions/resend-email/index.ts
-                </p>
-                <p className="text-muted-foreground">
-                  Uses only <code className="font-mono">RESEND_API_KEY</code>. Sends outbound admin emails (JWT + active admin verified) and receives Resend <code className="font-mono">email.received</code> webhooks (verified directly against Resend API).
-                </p>
-              </div>
-            </div>
-
-            {/* CLI Commands */}
-            <div className="space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-xs font-semibold">Supabase CLI Secret &amp; Deploy Commands</p>
-                <button
-                  type="button"
-                  onClick={() => void handleCopy('cli', SETUP_CLI_SNIPPET)}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-input bg-background hover:bg-accent text-xs font-medium h-7 px-2.5"
-                >
-                  {copiedKey === 'cli' ? (
-                    <>
-                      <Check className="h-3.5 w-3.5 text-emerald-600" />
-                      Copied
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="h-3.5 w-3.5" />
-                      Copy Commands
-                    </>
-                  )}
-                </button>
-              </div>
-              <pre className="rounded-md bg-slate-950 text-slate-100 p-4 text-xs font-mono overflow-x-auto leading-relaxed">
-                {SETUP_CLI_SNIPPET}
-              </pre>
-            </div>
-
-            {/* Resend Webhook URL */}
-            <div className="space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-xs font-semibold">
-                  Resend Inbound Webhook Endpoint (Event: <code className="font-mono">email.received</code>)
-                </p>
-                <button
-                  type="button"
-                  onClick={() => void handleCopy('webhook', inboundWebhookUrl)}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-input bg-background hover:bg-accent text-xs font-medium h-7 px-2.5"
-                >
-                  {copiedKey === 'webhook' ? (
-                    <>
-                      <Check className="h-3.5 w-3.5 text-emerald-600" />
-                      Copied
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="h-3.5 w-3.5" />
-                      Copy URL
-                    </>
-                  )}
-                </button>
-              </div>
-              <div className="rounded-md border bg-muted/40 px-3.5 py-2.5 font-mono text-xs break-all">
-                {inboundWebhookUrl}
-              </div>
-              <p className="text-[11px] text-muted-foreground">
-                In Resend Dashboard → Receiving / Webhooks, enable Receiving on your verified domain, add a webhook for <code className="font-mono">email.received</code>, and paste the URL above. No extra webhook secret is required—the Edge Function verifies every received <code className="font-mono">email_id</code> directly with Resend using your single <code className="font-mono">RESEND_API_KEY</code>.
-              </p>
-            </div>
-          </div>
         </div>
       )}
     </div>

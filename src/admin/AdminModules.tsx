@@ -2325,7 +2325,7 @@ export function AdminSupportTab({
         <div>
           <h2 className="text-2xl font-bold">Support Desk &amp; Client Email</h2>
           <p className="text-sm text-gray-600 dark:text-gray-400">
-            Manage in-app support tickets and receive or send external emails through Resend.
+            Manage member support tickets and handle client email correspondence.
           </p>
         </div>
 
@@ -2352,7 +2352,7 @@ export function AdminSupportTab({
             }`}
           >
             <Mail className="h-3.5 w-3.5" />
-            Email Desk (Resend)
+            Email Desk
           </button>
         </div>
       </div>
@@ -2442,7 +2442,7 @@ export function AdminSupportTab({
                         type="button"
                         onClick={() => openEmailForTicket(member, ticket)}
                         className="inline-flex items-center gap-1.5 rounded-md bg-red-600 hover:bg-red-700 text-white text-xs font-medium h-8 px-3"
-                        title="Send external email via Resend"
+                        title="Send email to client"
                       >
                         <Mail className="h-3.5 w-3.5" />
                         Email

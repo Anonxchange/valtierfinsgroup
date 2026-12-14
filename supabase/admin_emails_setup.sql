@@ -61,6 +61,10 @@ create policy "admin_emails_admin_delete"
   for delete
   using (public.is_admin());
 
+-- Grant table privileges to authenticated (RLS still enforces public.is_admin()) and service_role
+grant select, insert, update, delete on table public.admin_emails to authenticated;
+grant all on table public.admin_emails to service_role;
+
 -- Enable Realtime updates so incoming emails appear live in Admin Support
 do $$
 begin
@@ -68,3 +72,6 @@ begin
 exception
   when duplicate_object then null;
 end $$;
+
+-- Immediately refresh PostgREST schema cache so the table is visible right away
+notify pgrst, 'reload schema';

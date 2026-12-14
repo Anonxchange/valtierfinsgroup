@@ -1985,7 +1985,7 @@ export function MemberMobilePortal({
               }}
             >
               <IconHome size={18} />
-              <span>Website Home</span>
+              <span>Home</span>
               <span className="cbm-right">
                 <IconChevronRight size={15} />
               </span>
