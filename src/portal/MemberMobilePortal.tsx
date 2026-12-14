@@ -37,6 +37,10 @@ import {
 } from './SwissPortalCraft';
 import { SwissExpenseAnalytics } from './SwissExpenseAnalytics';
 import {
+  SwissBankStatementModal,
+  downloadBankGradeCsv,
+} from './SwissBankStatement';
+import {
   ConfirmedTransferReceipt,
   LOCKOUT_MS,
   MAX_PIN_ATTEMPTS,
@@ -45,8 +49,6 @@ import {
   SwissConfirmationSheet,
   SwissPinAuthModal,
   SwissSessionLockOverlay,
-  exportAccountStatement,
-  exportTransactionsCsv,
   loadSavedBeneficiaries,
   saveSavedBeneficiaries,
 } from './SwissSecurityModals';
@@ -2081,14 +2083,17 @@ export function MemberMobilePortal({
             type="button"
             className="cbm-side-brand"
             onClick={() => onNavigate('dashboard')}
+            aria-label="Valtier Financial Group Home"
           >
-            <span className="cbm-side-crest">
-              <ValtierMonogram size={20} variant="solid" />
-            </span>
-            <div>
-              <div className="cbm-side-title">Valtier</div>
-              <div className="cbm-side-sub">PRIVATE BANKING</div>
-            </div>
+            <img
+              src="/images/valtier/valtier-dd7340bf.png"
+              alt="Valtier Financial Group"
+              className="cbm-brand-logo"
+              width={150}
+              height={40}
+              decoding="async"
+            />
+            <div className="cbm-side-sub">PRIVATE BANKING</div>
           </button>
 
           <div className="cbm-side-section-label">Portfolio</div>
@@ -2233,11 +2238,16 @@ export function MemberMobilePortal({
               type="button"
               className="cbm-tablet-brand"
               onClick={() => onNavigate('dashboard')}
+              aria-label="Valtier Financial Group Home"
             >
-              <span className="cbm-side-crest" style={{ width: 30, height: 30, borderRadius: 9 }}>
-                <ValtierMonogram size={15} variant="solid" />
-              </span>
-              <span>Valtier</span>
+              <img
+                src="/images/valtier/valtier-dd7340bf.png"
+                alt="Valtier Financial Group"
+                className="cbm-brand-logo is-tablet"
+                width={132}
+                height={35}
+                decoding="async"
+              />
             </button>
 
             <nav className="cbm-tablet-nav" aria-label="Tablet Navigation">
@@ -3697,8 +3707,12 @@ export function MemberMobilePortal({
                     type="button"
                     className="cbm-tx-export-btn"
                     onClick={() => {
-                      exportTransactionsCsv(filteredTransactions, state.profile);
-                      onToast('Transactions CSV downloaded');
+                      downloadBankGradeCsv({
+                        transactions: filteredTransactions,
+                        accounts: orderedAccounts,
+                        profile: state.profile,
+                      });
+                      onToast('Bank-grade CSV statement downloaded');
                     }}
                   >
                     <IconDownload size={14} /> CSV
@@ -3706,14 +3720,7 @@ export function MemberMobilePortal({
                   <button
                     type="button"
                     className="cbm-tx-export-btn"
-                    onClick={() => {
-                      exportAccountStatement(
-                        filteredTransactions,
-                        state.profile,
-                        orderedAccounts
-                      );
-                      onToast('Account statement downloaded');
-                    }}
+                    onClick={() => setShowStatementModal(true)}
                   >
                     <IconDocument size={14} /> Statement
                   </button>
@@ -4473,52 +4480,16 @@ export function MemberMobilePortal({
         )}
       </AdaptiveSheetModal>
 
-      {/* ACCOUNT STATEMENT SUMMARY — Bottom Sheet on Mobile, Centered Dialog on Tablet & Desktop */}
-      <AdaptiveSheetModal
+      {/* OFFICIAL SWISS BANK STATEMENT MODAL (PREVIEW, PRINT/PDF, HTML & CSV) */}
+      <SwissBankStatementModal
         open={showStatementModal}
         onClose={() => setShowStatementModal(false)}
-        ariaLabel="Account Statement Summary"
-      >
-        <div className="cbm-modal-head">
-          <div>
-            <h3>Account Statement Summary</h3>
-            <div style={{ fontSize: 11.5, color: 'var(--mute)' }}>
-              {VALTIER_BANK_NAME} · Client {state.profile.clientNumber}
-            </div>
-          </div>
-          <button
-            type="button"
-            className="cbm-back-btn"
-            onClick={() => setShowStatementModal(false)}
-            aria-label="Close"
-          >
-            <IconClose size={16} />
-          </button>
-        </div>
-        {orderedAccounts.map((acc) => (
-          <div key={acc.id} className="cbm-row-kv">
-            <div>
-              <div style={{ fontWeight: 600 }}>{acc.name} Account</div>
-              <div className="cbm-mono" style={{ fontSize: 11.5, color: 'var(--mute)' }}>{acc.maskedNumber}</div>
-            </div>
-            <div className="cbm-tnum" style={{ fontWeight: 700 }}>
-              {formatCurrency(acc.balance)}
-            </div>
-          </div>
-        ))}
-        <div className="cbm-row-kv" style={{ fontWeight: 700, fontSize: 15 }}>
-          <span>Combined Balance</span>
-          <span className="cbm-tnum">{formatCurrency(combinedBalance)}</span>
-        </div>
-        <div style={{ marginTop: 14, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-          <button type="button" className="btn-sec" onClick={() => window.print()}>
-            Print Statement
-          </button>
-          <button type="button" className="btn" onClick={() => setShowStatementModal(false)}>
-            Done
-          </button>
-        </div>
-      </AdaptiveSheetModal>
+        profile={state.profile}
+        kyc={state.kyc}
+        accounts={orderedAccounts}
+        transactions={state.transactions}
+        onToast={onToast}
+      />
 
       {/* SWISS PIN AUTHORIZATION SHEET / MODAL */}
       <SwissPinAuthModal

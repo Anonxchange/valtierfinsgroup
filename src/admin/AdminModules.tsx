@@ -11,6 +11,7 @@ import {
   Edit,
   Eye,
   Lock,
+  Mail,
   MessageSquare,
   Plus,
   Send,
@@ -21,6 +22,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
+import { AdminEmailDesk, ComposePrefill } from './AdminEmailDesk';
 import {
   BankAccount,
   BankTransaction,
@@ -2257,10 +2259,22 @@ export function AdminNotificationsTab({
 export function AdminSupportTab({
   members,
   actions,
+  adminEmail,
+  onToast,
+  onLogAdminAction,
 }: {
   members: MemberRecord[];
   actions: AdminActions;
+  adminEmail?: string;
+  onToast?: (message: string) => void;
+  onLogAdminAction?: (
+    action: string,
+    targetMemberId: string | null,
+    details?: Record<string, unknown>
+  ) => void;
 }) {
+  const [supportView, setSupportView] = useState<'tickets' | 'email'>('tickets');
+  const [composePrefill, setComposePrefill] = useState<ComposePrefill | null>(null);
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [activeTicket, setActiveTicket] = useState<{
     member: MemberRecord;
@@ -2282,6 +2296,17 @@ export function AdminSupportTab({
     setReplyStatus(ticket.status === 'Open' ? 'Resolved' : ticket.status);
   };
 
+  const openEmailForTicket = (member: MemberRecord, ticket: SupportTicket) => {
+    setComposePrefill({
+      to: ticket.email || member.profile.email,
+      toName: ticket.name || member.profile.fullName,
+      subject: `Re: [${ticket.id}] ${ticket.subject}`,
+      body: `Dear ${ticket.name || member.profile.fullName},\n\nRegarding your support ticket (${ticket.id} — "${ticket.subject}"):\n\n\n\nWarm regards,\nValtier Private Client Support`,
+      nonce: Date.now(),
+    });
+    setSupportView('email');
+  };
+
   const handleReplySubmit = (e: FormEvent) => {
     e.preventDefault();
     if (!activeTicket) return;
@@ -2296,101 +2321,150 @@ export function AdminSupportTab({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-bold">Support Tickets &amp; Help Desk</h2>
+          <h2 className="text-2xl font-bold">Support Desk &amp; Client Email</h2>
           <p className="text-sm text-gray-600 dark:text-gray-400">
-            Respond to member support tickets, update ticket status, and send instant in-app replies.
+            Manage in-app support tickets and receive or send external emails through Resend.
           </p>
         </div>
-        <div className="w-full max-w-xs">
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className={SELECT_CLS}
+
+        <div className="inline-flex items-center rounded-lg border bg-muted/50 p-1 self-start md:self-auto">
+          <button
+            type="button"
+            onClick={() => setSupportView('tickets')}
+            className={`inline-flex items-center gap-2 rounded-md px-3.5 py-2 text-xs font-semibold transition-colors ${
+              supportView === 'tickets'
+                ? 'bg-background text-foreground shadow-sm'
+                : 'text-muted-foreground hover:text-foreground'
+            }`}
           >
-            <option value="ALL">All Tickets ({allTickets.length})</option>
-            <option value="Open">Open</option>
-            <option value="In Review">In Review</option>
-            <option value="Resolved">Resolved</option>
-          </select>
+            <MessageSquare className="h-3.5 w-3.5" />
+            Support Tickets ({allTickets.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setSupportView('email')}
+            className={`inline-flex items-center gap-2 rounded-md px-3.5 py-2 text-xs font-semibold transition-colors ${
+              supportView === 'email'
+                ? 'bg-red-600 text-white shadow-sm'
+                : 'text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            <Mail className="h-3.5 w-3.5" />
+            Email Desk (Resend)
+          </button>
         </div>
       </div>
 
-      {filtered.length === 0 ? (
-        <div className="rounded-lg border bg-card text-card-foreground shadow-sm p-8 text-center">
-          <MessageSquare className="h-10 w-10 mx-auto text-muted-foreground mb-3" />
-          <p className="font-semibold">No support tickets found</p>
-          <p className="text-sm text-muted-foreground mt-1">
-            Tickets submitted by members from the Help Center will appear here immediately.
-          </p>
-        </div>
+      {supportView === 'email' ? (
+        <AdminEmailDesk
+          members={members}
+          adminEmail={adminEmail}
+          onToast={onToast}
+          onLogAdminAction={onLogAdminAction}
+          initialCompose={composePrefill}
+        />
       ) : (
-        <div className="space-y-4">
-          {filtered.map(({ member, ticket }) => (
-            <div
-              key={`${member.id}-${ticket.id}`}
-              className="rounded-lg border bg-card text-card-foreground shadow-sm p-5 space-y-3"
-            >
-              <div className="flex flex-col sm:flex-row items-start justify-between gap-3">
-                <div>
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-mono text-xs text-muted-foreground">{ticket.id}</span>
-                    <span
-                      className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold ${
-                        ticket.priority === 'Urgent'
-                          ? 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400'
-                          : 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400'
-                      }`}
-                    >
-                      {ticket.priority}
-                    </span>
-                    <span
-                      className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold ${
-                        ticket.status === 'Resolved'
-                          ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400'
-                          : ticket.status === 'In Review'
-                            ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400'
-                            : 'bg-secondary text-secondary-foreground'
-                      }`}
-                    >
-                      {ticket.status}
-                    </span>
-                    <span className="text-xs text-muted-foreground">· {ticket.category}</span>
-                  </div>
-                  <h3 className="text-base font-bold mt-1">{ticket.subject}</h3>
-                  <p className="text-xs text-muted-foreground">
-                    From {ticket.name} ({ticket.email}) · Created {ticket.createdAt}
-                  </p>
-                </div>
+        <>
+          <div className="flex justify-end">
+            <div className="w-full max-w-xs">
+              <select
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+                className={SELECT_CLS}
+              >
+                <option value="ALL">All Tickets ({allTickets.length})</option>
+                <option value="Open">Open</option>
+                <option value="In Review">In Review</option>
+                <option value="Resolved">Resolved</option>
+              </select>
+            </div>
+          </div>
 
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => openReply(member, ticket)}
-                    className="inline-flex items-center gap-1.5 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium h-8 px-3"
-                  >
-                    <Send className="h-3.5 w-3.5" />
-                    Reply / Update
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => actions.onImpersonateMember(member.id)}
-                    className="inline-flex items-center gap-1 rounded-md border border-input bg-background hover:bg-accent text-xs font-medium h-8 px-2.5"
-                    title="View member dashboard"
-                  >
-                    <Eye className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => actions.onDeleteTicket(member.id, ticket.id)}
-                    className="inline-flex items-center justify-center rounded-md border border-red-200 dark:border-red-800 text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 h-8 w-8"
-                    title="Delete ticket"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              </div>
+          {filtered.length === 0 ? (
+            <div className="rounded-lg border bg-card text-card-foreground shadow-sm p-8 text-center">
+              <MessageSquare className="h-10 w-10 mx-auto text-muted-foreground mb-3" />
+              <p className="font-semibold">No support tickets found</p>
+              <p className="text-sm text-muted-foreground mt-1">
+                Tickets submitted by members from the Help Center will appear here immediately.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {filtered.map(({ member, ticket }) => (
+                <div
+                  key={`${member.id}-${ticket.id}`}
+                  className="rounded-lg border bg-card text-card-foreground shadow-sm p-5 space-y-3"
+                >
+                  <div className="flex flex-col sm:flex-row items-start justify-between gap-3">
+                    <div>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-mono text-xs text-muted-foreground">{ticket.id}</span>
+                        <span
+                          className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold ${
+                            ticket.priority === 'Urgent'
+                              ? 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400'
+                              : 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400'
+                          }`}
+                        >
+                          {ticket.priority}
+                        </span>
+                        <span
+                          className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold ${
+                            ticket.status === 'Resolved'
+                              ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400'
+                              : ticket.status === 'In Review'
+                                ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400'
+                                : 'bg-secondary text-secondary-foreground'
+                          }`}
+                        >
+                          {ticket.status}
+                        </span>
+                        <span className="text-xs text-muted-foreground">· {ticket.category}</span>
+                      </div>
+                      <h3 className="text-base font-bold mt-1">{ticket.subject}</h3>
+                      <p className="text-xs text-muted-foreground">
+                        From {ticket.name} ({ticket.email}) · Created {ticket.createdAt}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <button
+                        type="button"
+                        onClick={() => openReply(member, ticket)}
+                        className="inline-flex items-center gap-1.5 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium h-8 px-3"
+                      >
+                        <Send className="h-3.5 w-3.5" />
+                        Reply / Update
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openEmailForTicket(member, ticket)}
+                        className="inline-flex items-center gap-1.5 rounded-md bg-red-600 hover:bg-red-700 text-white text-xs font-medium h-8 px-3"
+                        title="Send external email via Resend"
+                      >
+                        <Mail className="h-3.5 w-3.5" />
+                        Email
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => actions.onImpersonateMember(member.id)}
+                        className="inline-flex items-center gap-1 rounded-md border border-input bg-background hover:bg-accent text-xs font-medium h-8 px-2.5"
+                        title="View member dashboard"
+                      >
+                        <Eye className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => actions.onDeleteTicket(member.id, ticket.id)}
+                        className="inline-flex items-center justify-center rounded-md border border-red-200 dark:border-red-800 text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 h-8 w-8"
+                        title="Delete ticket"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
 
               <p className="text-sm text-foreground bg-muted/40 rounded-md p-3">
                 {ticket.message}
@@ -2407,6 +2481,8 @@ export function AdminSupportTab({
             </div>
           ))}
         </div>
+      )}
+        </>
       )}
 
       {activeTicket && (

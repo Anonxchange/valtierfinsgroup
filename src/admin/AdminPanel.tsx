@@ -1948,7 +1948,13 @@ export function AdminPanel({
             <AdminNotificationsTab members={members} actions={adminActions} />
           )}
           {activeTab === 'support' && (
-            <AdminSupportTab members={members} actions={adminActions} />
+            <AdminSupportTab
+              members={members}
+              actions={adminActions}
+              adminEmail={adminEmail}
+              onToast={onToast}
+              onLogAdminAction={onLogAdminAction}
+            />
           )}
           {activeTab === 'audit' && (
             <div className="space-y-6">

@@ -1,20 +1,20 @@
 /* Scoped styling for the Valtier Private Swiss Wealth Member Portal */
 .cbm-root {
   color-scheme: light;
-  --bg: #f4f6fa;
+  --bg: #f6f6f8;
   --card: #ffffff;
-  --ink: #0c1425;
+  --ink: #0f172a;
   --mute: #64748b;
   --ln: rgba(15, 23, 42, 0.08);
-  --ln-strong: rgba(15, 23, 42, 0.13);
-  --pri: #1b3888;
-  --pri-soft: rgba(27, 56, 136, 0.09);
-  --pan: #f1f4f9;
+  --ln-strong: rgba(15, 23, 42, 0.14);
+  --pri: #b91c1c;
+  --pri-soft: rgba(185, 28, 28, 0.085);
+  --pan: #f3f4f6;
   --green: #0c8258;
-  --red: #c53030;
+  --red: #dc2626;
   --sub: #475569;
-  --elev-sm: 0 1px 2px rgba(12, 20, 37, 0.04), 0 6px 18px rgba(12, 20, 37, 0.035);
-  --elev-md: 0 12px 32px rgba(12, 20, 37, 0.1);
+  --elev-sm: 0 1px 2px rgba(15, 23, 42, 0.04), 0 6px 18px rgba(15, 23, 42, 0.035);
+  --elev-md: 0 12px 32px rgba(15, 23, 42, 0.1);
   --glass-rim: inset 0 1px 0 rgba(255, 255, 255, 0.32);
   position: relative;
   min-height: 100vh;
@@ -30,18 +30,18 @@
 }
 
 .cbm-root[data-theme="dark"] {
-  --bg: #090d16;
-  --card: #111726;
+  --bg: #0a0c12;
+  --card: #12151f;
   --ink: #f1f5f9;
   --mute: #94a3b8;
   --ln: rgba(255, 255, 255, 0.08);
   --ln-strong: rgba(255, 255, 255, 0.14);
-  --pri: #6b8cff;
-  --pri-soft: rgba(107, 140, 255, 0.15);
-  --pan: #182034;
+  --pri: #f87171;
+  --pri-soft: rgba(220, 38, 38, 0.15);
+  --pan: #1a1e2c;
   --sub: #cbd5e1;
-  --elev-sm: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 8px 22px rgba(0, 0, 0, 0.34);
-  --elev-md: 0 16px 38px rgba(0, 0, 0, 0.5);
+  --elev-sm: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 8px 22px rgba(0, 0, 0, 0.36);
+  --elev-md: 0 16px 38px rgba(0, 0, 0, 0.52);
   --glass-rim: inset 0 1px 0 rgba(255, 255, 255, 0.14);
   color-scheme: dark;
 }
@@ -126,30 +126,30 @@
   position: relative;
   background:
     linear-gradient(
-      180deg,
-      rgba(9, 28, 102, 0.34) 0%,
-      rgba(10, 30, 106, 0.52) 58%,
-      rgba(8, 22, 78, 0.72) 100%
+      155deg,
+      rgba(15, 21, 36, 0.72) 0%,
+      rgba(127, 29, 29, 0.54) 56%,
+      rgba(15, 20, 34, 0.84) 100%
     ),
     url("/images/valtier/portal-hero-bg.jpg") center / cover no-repeat;
   color: #ffffff;
   border-radius: 0 0 14px 14px;
   padding-top: calc(14px + env(safe-area-inset-top, 0px));
   padding-bottom: 78px;
-  box-shadow: 0 12px 28px rgba(10, 32, 110, 0.22);
+  box-shadow: 0 12px 28px rgba(127, 29, 29, 0.18);
   overflow: visible;
 }
 
 .cbm-root[data-theme="dark"] .cbm-hero {
   background:
     linear-gradient(
-      180deg,
-      rgba(7, 18, 66, 0.54) 0%,
-      rgba(8, 20, 74, 0.72) 60%,
-      rgba(7, 15, 52, 0.86) 100%
+      155deg,
+      rgba(10, 14, 24, 0.82) 0%,
+      rgba(110, 24, 28, 0.6) 56%,
+      rgba(9, 12, 20, 0.92) 100%
     ),
     url("/images/valtier/portal-hero-bg.jpg") center / cover no-repeat;
-  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.42);
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.44);
 }
 
 /* Sub-page compact top bar */
@@ -2012,13 +2012,14 @@
     z-index: 45;
     margin: 0 -24px 14px;
     padding: 12px 24px;
-    background: rgba(255, 255, 255, 0.86);
+    background: rgba(255, 255, 255, 0.88);
     backdrop-filter: blur(18px) saturate(1.25);
+    border-top: 2px solid var(--pri);
     border-bottom: 1px solid var(--ln);
   }
 
   .cbm-root[data-theme="dark"] .cbm-tablet-bar {
-    background: rgba(15, 21, 36, 0.86);
+    background: rgba(15, 21, 36, 0.88);
   }
 
   .cbm-root .cbm-tablet-brand {
@@ -2030,6 +2031,25 @@
     letter-spacing: -0.02em;
     color: var(--ink);
     flex: none;
+  }
+
+  .cbm-root .cbm-brand-logo {
+    height: 36px;
+    width: auto;
+    max-width: 162px;
+    object-fit: contain;
+    display: block;
+  }
+
+  .cbm-root .cbm-brand-logo.is-tablet {
+    height: 30px;
+    max-width: 136px;
+  }
+
+  .cbm-root[data-theme="dark"] .cbm-brand-logo {
+    background: rgba(255, 255, 255, 0.94);
+    padding: 4px 8px;
+    border-radius: 8px;
   }
 
   .cbm-root .cbm-tablet-nav {
@@ -2258,9 +2278,10 @@
 
   .cbm-root .cbm-side-brand {
     display: flex;
-    align-items: center;
-    gap: 11px;
-    padding: 4px 8px 18px;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    padding: 4px 8px 16px;
     margin-bottom: 6px;
     border-bottom: 1px solid var(--ln);
     text-align: left;
@@ -2270,11 +2291,11 @@
     width: 36px;
     height: 36px;
     border-radius: 11px;
-    background: linear-gradient(145deg, #102566, #1d40a8);
+    background: linear-gradient(145deg, #7f1d1d, #b91c1c);
     color: #ffffff;
     display: grid;
     place-items: center;
-    box-shadow: 0 6px 14px rgba(16, 37, 102, 0.24);
+    box-shadow: 0 6px 14px rgba(127, 29, 29, 0.24);
     flex: none;
   }
 
@@ -2287,11 +2308,11 @@
   }
 
   .cbm-root .cbm-side-sub {
-    font-size: 10px;
+    font-size: 9.5px;
     font-weight: 700;
-    letter-spacing: 0.14em;
+    letter-spacing: 0.16em;
     color: var(--mute);
-    margin-top: 2px;
+    margin-top: 0;
   }
 
   .cbm-root .cbm-side-section-label {
@@ -2335,12 +2356,12 @@
     inset: 0;
     border-radius: 12px;
     background: var(--pri-soft);
-    border: 1px solid rgba(27, 56, 136, 0.12);
+    border: 1px solid rgba(185, 28, 28, 0.16);
     z-index: 0;
   }
 
   .cbm-root[data-theme="dark"] .cbm-side-pill {
-    border-color: rgba(107, 140, 255, 0.22);
+    border-color: rgba(248, 113, 113, 0.24);
   }
 
   .cbm-root .cbm-side-item-inner {
@@ -3654,6 +3675,534 @@
   font-size: 11.5px;
   color: var(--mute);
 }
+
+/* -------------------------------------------------------------------------- */
+/* OFFICIAL SWISS BANK STATEMENT PREVIEW & PRINT SHEET                        */
+/* -------------------------------------------------------------------------- */
+.cbm-root .cbm-modal-card.cbm-center-dialog:has(.cbm-stmt-modal) {
+  max-width: 880px;
+  max-height: 92vh;
+  padding: 20px 22px;
+}
+
+.cbm-root .cbm-stmt-modal {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.cbm-root .cbm-stmt-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cbm-root .cbm-stmt-filter-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.cbm-root .cbm-stmt-filter-row select {
+  width: 100%;
+  height: 38px;
+  border-radius: 10px;
+  border: 1px solid var(--ln);
+  background: var(--pan);
+  color: var(--ink);
+  padding: 0 11px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.cbm-root .cbm-stmt-action-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cbm-root .cbm-stmt-act-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 13px;
+  border-radius: 10px;
+  border: 1px solid var(--ln);
+  background: var(--pan);
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  transition: border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease;
+}
+
+.cbm-root .cbm-stmt-act-btn:hover {
+  border-color: var(--pri);
+  color: var(--pri);
+  background: var(--pri-soft);
+}
+
+.cbm-root .cbm-stmt-act-btn.is-primary {
+  background: var(--pri);
+  border-color: var(--pri);
+  color: #ffffff;
+}
+
+.cbm-root .cbm-stmt-act-btn.is-primary:hover {
+  opacity: 0.94;
+  color: #ffffff;
+  background: var(--pri);
+}
+
+/* Paper-Authentic Statement Sheet (Always Crisp White Ivory Paper) */
+.cbm-root .cbm-stmt-paper-wrap {
+  background: var(--pan);
+  border: 1px solid var(--ln);
+  border-radius: 14px;
+  padding: 12px;
+  overflow-x: auto;
+}
+
+.cbm-root .cbm-stmt-paper {
+  position: relative;
+  background: #ffffff;
+  color: #0f172a;
+  border: 1px solid #d9e0ea;
+  border-radius: 4px;
+  padding: 24px 22px 22px;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.08);
+  overflow: hidden;
+  text-align: left;
+}
+
+.cbm-root .cbm-stmt-accent-rule {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 4px;
+  background: linear-gradient(90deg, #0d2154 0%, #1d40a8 70%, #b69454 100%);
+}
+
+.cbm-root .cbm-stmt-letterhead {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid #dfe5ef;
+}
+
+.cbm-root .cbm-stmt-brand {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+}
+
+.cbm-root .cbm-stmt-crest {
+  width: 38px;
+  height: 38px;
+  border-radius: 9px;
+  background: linear-gradient(145deg, #0d2154, #1d40a8);
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+.cbm-root .cbm-stmt-bank-name {
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: #0b1634;
+}
+
+.cbm-root .cbm-stmt-bank-sub {
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: #64748b;
+  margin-top: 1px;
+}
+
+.cbm-root .cbm-stmt-bank-addr {
+  font-size: 11px;
+  color: #64748b;
+  margin-top: 5px;
+  line-height: 1.45;
+}
+
+.cbm-root .cbm-stmt-doc-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.cbm-root .cbm-stmt-doc-title {
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #0d2154;
+  margin-bottom: 4px;
+}
+
+.cbm-root .cbm-stmt-doc-kv {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  font-size: 11.5px;
+}
+
+.cbm-root .cbm-stmt-doc-kv span {
+  color: #64748b;
+}
+
+.cbm-root .cbm-stmt-doc-kv b {
+  color: #0f172a;
+  font-weight: 600;
+}
+
+.cbm-root .cbm-stmt-info-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 14px;
+  margin-top: 16px;
+  padding: 14px 15px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+}
+
+.cbm-root .cbm-stmt-col-kicker {
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #64748b;
+  margin-bottom: 6px;
+}
+
+.cbm-root .cbm-stmt-holder {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: #0f172a;
+  margin-bottom: 4px;
+}
+
+.cbm-root .cbm-stmt-kv {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 11.5px;
+  padding: 2px 0;
+}
+
+.cbm-root .cbm-stmt-kv span {
+  color: #64748b;
+  flex: none;
+}
+
+.cbm-root .cbm-stmt-kv b {
+  color: #0f172a;
+  font-weight: 600;
+  text-align: right;
+  word-break: break-word;
+}
+
+.cbm-root .cbm-stmt-kpis {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: 16px;
+  border: 1px solid #d9e0ea;
+}
+
+.cbm-root .cbm-stmt-kpi {
+  padding: 11px 12px;
+  border-right: 1px solid #e2e8f0;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.cbm-root .cbm-stmt-kpi:nth-child(2n) {
+  border-right: 0;
+}
+
+.cbm-root .cbm-stmt-kpi:nth-last-child(-n + 2) {
+  border-bottom: 0;
+}
+
+.cbm-root .cbm-stmt-kpi.is-closing {
+  background: #f8fafc;
+}
+
+.cbm-root .cbm-stmt-kpi span {
+  display: block;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: #64748b;
+}
+
+.cbm-root .cbm-stmt-kpi strong {
+  display: block;
+  margin-top: 4px;
+  font-size: 15.5px;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.cbm-root .cbm-stmt-kpi strong.is-credit,
+.cbm-root .cbm-stmt-table td.is-credit {
+  color: #146c43;
+}
+
+.cbm-root .cbm-stmt-sec-hd {
+  margin: 20px 0 7px;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cbm-root .cbm-stmt-sec-hd span {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #0d2154;
+}
+
+.cbm-root .cbm-stmt-sec-hd small {
+  font-size: 11px;
+  color: #64748b;
+}
+
+.cbm-root .cbm-stmt-table-scroll {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.cbm-root .cbm-stmt-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11.5px;
+  border-top: 1.5px solid #0d2154;
+  border-bottom: 1.5px solid #0d2154;
+  min-width: 520px;
+}
+
+.cbm-root .cbm-stmt-table thead th {
+  text-align: left;
+  padding: 8px 7px;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #475569;
+  background: #f8fafc;
+  border-bottom: 1px solid #cbd5e1;
+  white-space: nowrap;
+}
+
+.cbm-root .cbm-stmt-table thead th.num,
+.cbm-root .cbm-stmt-table td.num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.cbm-root .cbm-stmt-table tbody td {
+  padding: 8px 7px;
+  border-bottom: 1px solid #edf2f7;
+  color: #0f172a;
+  vertical-align: top;
+}
+
+.cbm-root .cbm-stmt-table tbody tr:nth-child(even) {
+  background: #fcfdff;
+}
+
+.cbm-root .cbm-stmt-table tfoot td {
+  padding: 9px 7px;
+  font-weight: 700;
+  color: #0f172a;
+  background: #f8fafc;
+  border-top: 1px solid #cbd5e1;
+}
+
+.cbm-root .cbm-stmt-desc {
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.cbm-root .cbm-stmt-sub {
+  font-size: 10px;
+  color: #64748b;
+  margin-top: 2px;
+}
+
+.cbm-root .cbm-stmt-cap {
+  text-transform: capitalize;
+  color: #475569;
+  white-space: nowrap;
+}
+
+.cbm-root .cbm-stmt-empty {
+  text-align: center;
+  color: #64748b !important;
+  padding: 18px 10px !important;
+}
+
+.cbm-root .cbm-stmt-tag {
+  display: inline-block;
+  margin-left: 5px;
+  padding: 1px 5px;
+  border-radius: 3px;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  vertical-align: middle;
+}
+
+.cbm-root .cbm-stmt-tag.is-pending {
+  background: #fef3c7;
+  color: #b45309;
+}
+
+.cbm-root .cbm-stmt-tag.is-declined {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+.cbm-root .cbm-stmt-footer {
+  margin-top: 20px;
+  padding-top: 12px;
+  border-top: 1px solid #dfe5ef;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  font-size: 10px;
+  color: #64748b;
+  line-height: 1.5;
+}
+
+.cbm-root .cbm-stmt-footer p {
+  margin: 0;
+}
+
+.cbm-root .cbm-stmt-seal {
+  align-self: flex-start;
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  padding: 6px 10px;
+  font-size: 10px;
+  color: #0f172a;
+}
+
+.cbm-root .cbm-stmt-seal-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: #0d2154;
+  margin-bottom: 2px;
+}
+
+@media (min-width: 700px) {
+  .cbm-root .cbm-stmt-paper {
+    padding: 32px 34px 28px;
+  }
+
+  .cbm-root .cbm-stmt-letterhead {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: flex-start;
+  }
+
+  .cbm-root .cbm-stmt-doc-meta {
+    text-align: right;
+    min-width: 230px;
+  }
+
+  .cbm-root .cbm-stmt-info-grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+  }
+
+  .cbm-root .cbm-stmt-kpis {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .cbm-root .cbm-stmt-kpi {
+    border-bottom: 0;
+    border-right: 1px solid #e2e8f0;
+  }
+
+  .cbm-root .cbm-stmt-kpi:nth-child(2n) {
+    border-right: 1px solid #e2e8f0;
+  }
+
+  .cbm-root .cbm-stmt-kpi:last-child {
+    border-right: 0;
+  }
+
+  .cbm-root .cbm-stmt-footer {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: flex-end;
+  }
+
+  .cbm-root .cbm-stmt-seal {
+    text-align: right;
+    flex: none;
+  }
+}
+
+/* Crisp Print / Save-as-PDF Stylesheet for Official Bank Statement */
+@media print {
+  body * {
+    visibility: hidden !important;
+  }
+
+  #valtier-printable-statement,
+  #valtier-printable-statement * {
+    visibility: visible !important;
+  }
+
+  #valtier-printable-statement {
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 16px 20px !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+    overflow: visible !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .cbm-root .cbm-stmt-table {
+    min-width: 0 !important;
+  }
+
+  .cbm-root .cbm-stmt-table thead {
+    display: table-header-group;
+  }
+
+  .cbm-root .cbm-stmt-table tr {
+    break-inside: avoid;
+  }
+}
+
 
 
 
