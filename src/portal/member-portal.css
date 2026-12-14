@@ -127,16 +127,16 @@
   background:
     linear-gradient(
       155deg,
-      rgba(15, 21, 36, 0.72) 0%,
-      rgba(127, 29, 29, 0.54) 56%,
-      rgba(15, 20, 34, 0.84) 100%
+      rgba(11, 20, 44, 0.72) 0%,
+      rgba(17, 36, 78, 0.56) 56%,
+      rgba(11, 19, 38, 0.82) 100%
     ),
     url("/images/valtier/portal-hero-bg.jpg") center / cover no-repeat;
   color: #ffffff;
   border-radius: 0 0 14px 14px;
   padding-top: calc(14px + env(safe-area-inset-top, 0px));
   padding-bottom: 78px;
-  box-shadow: 0 12px 28px rgba(127, 29, 29, 0.18);
+  box-shadow: 0 12px 28px rgba(9, 18, 46, 0.22);
   overflow: visible;
 }
 
@@ -144,9 +144,9 @@
   background:
     linear-gradient(
       155deg,
-      rgba(10, 14, 24, 0.82) 0%,
-      rgba(110, 24, 28, 0.6) 56%,
-      rgba(9, 12, 20, 0.92) 100%
+      rgba(6, 12, 28, 0.84) 0%,
+      rgba(13, 24, 52, 0.68) 56%,
+      rgba(5, 10, 22, 0.92) 100%
     ),
     url("/images/valtier/portal-hero-bg.jpg") center / cover no-repeat;
   box-shadow: 0 14px 32px rgba(0, 0, 0, 0.44);
