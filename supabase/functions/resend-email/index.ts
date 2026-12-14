@@ -233,7 +233,7 @@ Deno.serve(async (req: Request) => {
       }
 
       const parsedFrom = parseAddress(fromRaw);
-      const parsedTo = parseAddress(firstAddress(detail.to) || 'support@valtier.local');
+      const parsedTo = parseAddress(firstAddress(detail.to) || 'support@valtierfinsgroup.com');
       const replyToRaw = firstAddress(detail.reply_to);
       const parsedReplyTo = replyToRaw ? parseAddress(replyToRaw).email : null;
       const subject = (detail.subject ?? '(No Subject)').trim().slice(0, 250) || '(No Subject)';
@@ -312,7 +312,7 @@ Deno.serve(async (req: Request) => {
     const rawFrom = (
       rawBody.from ||
       Deno.env.get('RESEND_FROM_EMAIL') ||
-      'Valtier Support <onboarding@resend.dev>'
+      'Valtier Financial Group <support@valtierfinsgroup.com>'
     )
       .replace(/[\r\n]+/g, ' ')
       .trim();

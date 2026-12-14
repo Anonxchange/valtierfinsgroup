@@ -64,7 +64,8 @@ const INPUT_CLS =
 const TEXTAREA_CLS =
   'flex w-full rounded-md border border-input bg-background px-3 py-2.5 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2';
 
-const FROM_STORAGE_KEY = 'valtier_admin_mail_from';
+const FROM_STORAGE_KEY = 'valtier_admin_mail_from_v2';
+const DEFAULT_FROM_ADDRESS = 'Valtier Financial Group <support@valtierfinsgroup.com>';
 
 const EMAIL_TEMPLATES: {
   id: string;
@@ -165,12 +166,11 @@ export function AdminEmailDesk({
   const [selectedMemberId, setSelectedMemberId] = useState<string>('');
   const [fromAddress, setFromAddress] = useState<string>(() => {
     try {
-      return (
-        window.localStorage.getItem(FROM_STORAGE_KEY) ||
-        'Valtier Support <support@valtierfinancial.com>'
-      );
+      const saved = window.localStorage.getItem(FROM_STORAGE_KEY);
+      if (saved && saved.trim()) return saved;
+      return DEFAULT_FROM_ADDRESS;
     } catch {
-      return 'Valtier Support <support@valtierfinancial.com>';
+      return DEFAULT_FROM_ADDRESS;
     }
   });
   const [toEmail, setToEmail] = useState<string>('');
@@ -436,10 +436,25 @@ export function AdminEmailDesk({
         }
       }
 
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+
+      if (!session?.access_token) {
+        setSendFeedback({
+          type: 'error',
+          message: 'Your administrator session has expired. Please sign in again.',
+        });
+        return;
+      }
+
       const { data, error } = await supabase.functions.invoke('resend-email', {
+        headers: {
+          Authorization: `Bearer ${session.access_token}`,
+        },
         body: {
           action: 'send',
-          from: trimmedFrom || undefined,
+          from: trimmedFrom || DEFAULT_FROM_ADDRESS,
           to: trimmedTo,
           toName: toName.trim() || undefined,
           replyTo: replyTo.trim() || undefined,
@@ -450,9 +465,24 @@ export function AdminEmailDesk({
       });
 
       if (error) {
+        let serverMessage = '';
+        try {
+          const ctx = (error as { context?: Response }).context;
+          if (ctx && typeof ctx.json === 'function') {
+            const parsed = (await ctx.json()) as { error?: string; message?: string };
+            serverMessage = (parsed.error || parsed.message || '').trim();
+          }
+        } catch {
+          // ignore non-JSON error body
+        }
+        const cleanedMessage = serverMessage
+          .replace(/\bResend\b/gi, 'mail provider')
+          .replace(/\bSupabase\b/gi, 'server');
         setSendFeedback({
           type: 'error',
-          message: 'Unable to send email right now. Please try again shortly.',
+          message:
+            cleanedMessage ||
+            'Unable to send email right now. Please try again shortly.',
         });
         return;
       }
@@ -885,7 +915,7 @@ export function AdminEmailDesk({
                 required
                 value={fromAddress}
                 onChange={(e) => setFromAddress(e.target.value)}
-                placeholder="Valtier Support <support@yourdomain.com>"
+                placeholder="Valtier Financial Group <support@valtierfinsgroup.com>"
                 className={INPUT_CLS}
               />
             </div>
@@ -943,7 +973,7 @@ export function AdminEmailDesk({
                   type="email"
                   value={replyTo}
                   onChange={(e) => setReplyTo(e.target.value)}
-                  placeholder="support@yourdomain.com"
+                  placeholder="support@valtierfinsgroup.com"
                   className={INPUT_CLS}
                 />
               </div>
