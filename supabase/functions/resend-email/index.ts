@@ -1,7 +1,8 @@
 // =============================================================================
 // Supabase Edge Function: resend-email (Unified Outbound + Inbound)
-// Requires ONLY ONE secret:
+// Required Secrets:
 //   supabase secrets set RESEND_API_KEY=re_xxxxxxxxxxxxx
+//   supabase secrets set RESEND_FROM_EMAIL="Valtier Financial Group <support@valtierfinsgroup.com>"
 // Deploy manually:
 //   supabase functions deploy resend-email --no-verify-jwt
 // Resend Inbound Webhook URL (Event: email.received):
@@ -12,7 +13,6 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 interface SendPayload {
   action?: 'send';
-  from?: string;
   to?: string;
   toName?: string;
   replyTo?: string;
@@ -233,7 +233,8 @@ Deno.serve(async (req: Request) => {
       }
 
       const parsedFrom = parseAddress(fromRaw);
-      const parsedTo = parseAddress(firstAddress(detail.to) || 'support@valtierfinsgroup.com');
+      const fallbackTo = (Deno.env.get('RESEND_FROM_EMAIL') ?? '').trim();
+      const parsedTo = parseAddress(firstAddress(detail.to) || fallbackTo || 'inbox');
       const replyToRaw = firstAddress(detail.reply_to);
       const parsedReplyTo = replyToRaw ? parseAddress(replyToRaw).email : null;
       const subject = (detail.subject ?? '(No Subject)').trim().slice(0, 250) || '(No Subject)';
@@ -309,13 +310,16 @@ Deno.serve(async (req: Request) => {
       );
     }
 
-    const rawFrom = (
-      rawBody.from ||
-      Deno.env.get('RESEND_FROM_EMAIL') ||
-      'Valtier Financial Group <support@valtierfinsgroup.com>'
-    )
+    const rawFrom = (Deno.env.get('RESEND_FROM_EMAIL') ?? '')
       .replace(/[\r\n]+/g, ' ')
       .trim();
+    if (!rawFrom) {
+      return jsonResponse(
+        { error: 'Sender email secret (RESEND_FROM_EMAIL) is not configured.' },
+        500,
+        corsHeaders
+      );
+    }
     const parsedFrom = parseAddress(rawFrom);
 
     const to = (rawBody.to ?? '').trim();
@@ -327,7 +331,7 @@ Deno.serve(async (req: Request) => {
       (rawBody.inReplyTo ?? '').replace(/[\r\n]+/g, '').trim().slice(0, 200) || null;
 
     if (!EMAIL_REGEX.test(parsedFrom.email)) {
-      return jsonResponse({ error: 'Invalid sender From address.' }, 400, corsHeaders);
+      return jsonResponse({ error: 'Configured RESEND_FROM_EMAIL secret is invalid.' }, 500, corsHeaders);
     }
     if (!EMAIL_REGEX.test(to) || to.length > 254) {
       return jsonResponse({ error: 'Invalid recipient email address.' }, 400, corsHeaders);

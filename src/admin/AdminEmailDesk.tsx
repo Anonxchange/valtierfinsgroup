@@ -64,9 +64,6 @@ const INPUT_CLS =
 const TEXTAREA_CLS =
   'flex w-full rounded-md border border-input bg-background px-3 py-2.5 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2';
 
-const FROM_STORAGE_KEY = 'valtier_admin_mail_from_v2';
-const DEFAULT_FROM_ADDRESS = 'Valtier Financial Group <support@valtierfinsgroup.com>';
-
 const EMAIL_TEMPLATES: {
   id: string;
   label: string;
@@ -164,15 +161,6 @@ export function AdminEmailDesk({
 
   // Compose state
   const [selectedMemberId, setSelectedMemberId] = useState<string>('');
-  const [fromAddress, setFromAddress] = useState<string>(() => {
-    try {
-      const saved = window.localStorage.getItem(FROM_STORAGE_KEY);
-      if (saved && saved.trim()) return saved;
-      return DEFAULT_FROM_ADDRESS;
-    } catch {
-      return DEFAULT_FROM_ADDRESS;
-    }
-  });
   const [toEmail, setToEmail] = useState<string>('');
   const [toName, setToName] = useState<string>('');
   const [replyTo, setReplyTo] = useState<string>('');
@@ -427,15 +415,6 @@ export function AdminEmailDesk({
 
     setSending(true);
     try {
-      const trimmedFrom = fromAddress.trim();
-      if (trimmedFrom) {
-        try {
-          window.localStorage.setItem(FROM_STORAGE_KEY, trimmedFrom);
-        } catch {
-          // ignore storage quota errors
-        }
-      }
-
       const {
         data: { session },
       } = await supabase.auth.getSession();
@@ -454,7 +433,6 @@ export function AdminEmailDesk({
         },
         body: {
           action: 'send',
-          from: trimmedFrom || DEFAULT_FROM_ADDRESS,
           to: trimmedTo,
           toName: toName.trim() || undefined,
           replyTo: replyTo.trim() || undefined,
@@ -906,20 +884,6 @@ export function AdminEmailDesk({
               </div>
             </div>
 
-            <div>
-              <label className="text-xs font-semibold block mb-1.5">
-                From Address <span className="text-red-600">*</span>
-              </label>
-              <input
-                type="text"
-                required
-                value={fromAddress}
-                onChange={(e) => setFromAddress(e.target.value)}
-                placeholder="Valtier Financial Group <support@valtierfinsgroup.com>"
-                className={INPUT_CLS}
-              />
-            </div>
-
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <label className="text-xs font-semibold block mb-1.5">
@@ -973,7 +937,7 @@ export function AdminEmailDesk({
                   type="email"
                   value={replyTo}
                   onChange={(e) => setReplyTo(e.target.value)}
-                  placeholder="support@valtierfinsgroup.com"
+                  placeholder="Optional reply address"
                   className={INPUT_CLS}
                 />
               </div>
